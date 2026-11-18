@@ -7,6 +7,8 @@
   <meta name="description" content="Scan QR codes at event doors to record attendance in real time." />
   <link rel="stylesheet" href="../css/style.css" />
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <!-- Include html5-qrcode library for real webcam scanning -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
   <style>
     .scanner-frame {
       width: 100%;
@@ -21,49 +23,26 @@
       justify-content: center;
       overflow: hidden;
     }
-    .scanner-overlay {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 2;
+    #reader {
+      width: 100% !important;
+      height: 100% !important;
+      border: none !important;
     }
-    .scanner-box {
-      width: 200px; height: 200px;
-      border: 2px solid #fff;
-      border-radius: var(--radius-md);
-      position: relative;
+    #reader video {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover !important;
+      border-radius: var(--radius-lg);
     }
-    .scanner-box::before, .scanner-box::after {
-      content: '';
-      position: absolute;
-      width: 20px; height: 20px;
-    }
-    .scanner-corner {
-      position: absolute;
-      width: 24px; height: 24px;
-      border-color: var(--color-accent);
-      border-style: solid;
-    }
-    .corner-tl { top: -2px; left: -2px; border-width: 3px 0 0 3px; }
-    .corner-tr { top: -2px; right: -2px; border-width: 3px 3px 0 0; }
-    .corner-bl { bottom: -2px; left: -2px; border-width: 0 0 3px 3px; }
-    .corner-br { bottom: -2px; right: -2px; border-width: 0 3px 3px 0; }
-    .scan-line {
-      position: absolute;
-      left: 0; right: 0;
-      height: 2px;
-      background: var(--color-accent);
-      box-shadow: 0 0 8px var(--color-accent);
-      animation: scan 2.5s ease-in-out infinite;
-    }
-    @keyframes scan { 0%,100% { top: 10%; } 50% { top: 85%; } }
-    .scanner-label {
-      position: absolute; bottom: var(--space-5);
-      color: rgba(255,255,255,.7);
-      font-size: 12px;
-      text-align: center;
+    #reader__dashboard_section_csr button, #reader__dashboard_section_swap_link {
+      padding: 6px 12px !important;
+      background: var(--color-primary) !important;
+      color: white !important;
+      border-radius: var(--radius-md) !important;
+      font-size: 12px !important;
+      border: none !important;
+      cursor: pointer !important;
+      margin-top: 8px !important;
     }
     .attendance-row {
       display: flex;
@@ -79,10 +58,6 @@
     .student-id { font-size: 11px; color: var(--color-text-muted); font-family: monospace; }
     .pulse { animation: pulse 1.5s ease-in-out infinite; }
     @keyframes pulse { 0%,100%{opacity:1;transform:scale(1);} 50%{opacity:.6;transform:scale(.95);} }
-    .camera-bg {
-      position: absolute; inset: 0;
-      background: repeating-linear-gradient(45deg, #0f172a 0, #0f172a 10px, #131d2e 10px, #131d2e 20px);
-    }
   </style>
 </head>
 <body>
@@ -109,9 +84,9 @@
       <a href="#" class="nav-item"><i data-lucide="settings"></i> Settings</a>
     </nav>
     <div class="sidebar-footer">
-      <div class="user-card" title="Click to switch roles or log out">
-        <div class="avatar auth-user-avatar">JM</div>
-        <div class="user-info"><div class="user-name auth-user-name">Juan Miguel R.</div><div class="user-role auth-user-role">Admin</div></div>
+      <div class="user-card" title="Active Account">
+        <div class="avatar auth-user-avatar">DR</div>
+        <div class="user-info"><div class="user-name auth-user-name">Dr. Roberto Diaz</div><div class="user-role auth-user-role">Faculty</div></div>
         <i data-lucide="chevron-up" style="width:14px;height:14px;color:var(--color-text-muted);"></i>
       </div>
     </div>
@@ -130,25 +105,16 @@
         </div>
       </div>
       <div class="topbar-right">
-
         <button class="icon-btn"><i data-lucide="bell"></i></button>
-        <div class="avatar auth-user-avatar">JM</div>
+        <div class="avatar auth-user-avatar">DR</div>
       </div>
     </header>
 
     <div class="page-body">
-      <!-- Notice for student persona -->
-      <div data-roles="student" class="notice notice-warning" style="margin-bottom:var(--space-5);">
-        <i data-lucide="alert-triangle" style="width:16px;height:16px;color:var(--color-warning);flex-shrink:0;"></i>
-        <div>
-          <strong>Student View Notice:</strong> You are currently logged in with the <em>Student</em> persona. Door check-in scanning is performed by Event Marshals and Club Officers. You can still test simulate scan below or <a href="login.html" style="color:var(--color-accent);text-decoration:underline;">switch to Officer or Admin</a>.
-        </div>
-      </div>
-
       <div class="section-header">
         <div>
           <h1 class="section-title">QR Code Attendance Scanner</h1>
-          <div class="section-subtitle">Scan student QR passes at the event entrance to record attendance</div>
+          <div class="section-subtitle">Scan student QR passes with your camera to populate and check-in</div>
         </div>
         <button class="btn btn-secondary" onclick="exportCSV()">
           <i data-lucide="download"></i> Export CSV
@@ -159,8 +125,7 @@
       <div class="notice notice-blue" style="margin-bottom:var(--space-6);">
         <i data-lucide="calendar"></i>
         <div class="notice-text">
-          <strong>Active Event: Tech Summit 2026</strong>
-          Nov 3, 2026 · Auditorium A · CSSG — <a href="events.html" style="text-decoration:underline;">Change event</a>
+          <strong>Active Event: Loading…</strong> — <a href="events.html" style="text-decoration:underline;">Change event</a>
         </div>
       </div>
 
@@ -170,45 +135,32 @@
           <!-- Camera -->
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Camera Scanner</div>
+              <div class="card-title">Live Camera Stream</div>
               <div style="display:flex;align-items:center;gap:var(--space-2);">
-                <span id="scanner-status-dot" style="width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block;" class="pulse"></span>
-                <span id="scanner-status-txt" style="font-size:12px;color:var(--color-text-secondary);">Scanning…</span>
+                <span id="scanner-status-dot" style="width:8px;height:8px;border-radius:50%;background:#d1d5db;display:inline-block;" class="pulse"></span>
+                <span id="scanner-status-txt" style="font-size:12px;color:var(--color-text-secondary);">Idle</span>
               </div>
             </div>
             <div class="card-body" style="display:flex;flex-direction:column;align-items:center;gap:var(--space-5);">
-              <!-- Scanner Frame -->
+              <!-- Scanner Frame with real camera target -->
               <div class="scanner-frame">
-                <div class="camera-bg"></div>
-                <div class="scanner-overlay">
-                  <div class="scanner-box">
-                    <div class="scanner-corner corner-tl"></div>
-                    <div class="scanner-corner corner-tr"></div>
-                    <div class="scanner-corner corner-bl"></div>
-                    <div class="scanner-corner corner-br"></div>
-                    <div class="scan-line"></div>
-                  </div>
-                </div>
-                <div class="scanner-label">Point camera at QR code</div>
+                <div id="reader"></div>
               </div>
 
               <!-- Controls -->
-              <div style="display:flex;gap:var(--space-3);">
-                <button class="btn btn-primary" id="btn-toggle-scan" onclick="toggleScan()">
+              <div style="display:flex;width:100%;gap:var(--space-3);">
+                <button class="btn btn-primary" id="btn-toggle-scan" onclick="toggleCamera()" style="flex:1;justify-content:center;">
                   <i data-lucide="camera"></i> Start Camera
-                </button>
-                <button class="btn btn-secondary" onclick="simulateScan()">
-                  <i data-lucide="zap"></i> Simulate Scan
                 </button>
               </div>
 
-              <!-- Manual Entry -->
+              <!-- Manual / Decoded Entry Box -->
               <div class="divider" style="width:100%;margin:0;"></div>
               <div style="width:100%;">
-                <div style="font-size:12px;font-weight:500;color:var(--color-text-secondary);margin-bottom:var(--space-2);">Manual ID Entry</div>
+                <div style="font-size:12px;font-weight:500;color:var(--color-text-secondary);margin-bottom:var(--space-2);">Scanned / Manual ID Entry</div>
                 <div style="display:flex;gap:var(--space-2);">
-                  <input id="manual-id" class="form-control" type="text" placeholder="e.g. 2024-0042" />
-                  <button class="btn btn-primary" onclick="manualRecord()"><i data-lucide="check"></i></button>
+                  <input id="manual-id" class="form-control" type="text" placeholder="Scanned QR code appears here..." onkeydown="if(event.key==='Enter') manualRecord()" />
+                  <button class="btn btn-primary" onclick="manualRecord()" title="Confirm Check-In"><i data-lucide="check"></i></button>
                 </div>
               </div>
             </div>
@@ -223,7 +175,7 @@
             </div>
             <div class="stat-card">
               <div class="stat-header"><span class="stat-label">Expected</span><div class="stat-icon stat-icon-green"><i data-lucide="users"></i></div></div>
-              <div class="stat-value">200</div>
+              <div class="stat-value" id="stat-expected">200</div>
               <div class="stat-delta">Registered</div>
             </div>
           </div>
@@ -248,46 +200,10 @@
             <button class="btn btn-sm btn-secondary" onclick="clearLog()"><i data-lucide="trash-2"></i> Clear</button>
           </div>
           <div style="flex:1;overflow-y:auto;max-height:540px;" id="attendance-log">
-            <!-- Sample entries -->
-            <div class="attendance-row">
-              <div class="avatar" style="width:28px;height:28px;font-size:10px;flex-shrink:0;">CR</div>
-              <div style="flex:1;">
-                <div style="font-size:13px;font-weight:500;">Carlo Reyes</div>
-                <div class="student-id">2024-0018</div>
-              </div>
-              <div class="scan-time">2:04 PM</div>
-              <span class="badge badge-green"><i data-lucide="check"></i> In</span>
-            </div>
-            <div class="attendance-row">
-              <div class="avatar" style="width:28px;height:28px;font-size:10px;flex-shrink:0;">MS</div>
-              <div style="flex:1;">
-                <div style="font-size:13px;font-weight:500;">Maria Santos</div>
-                <div class="student-id">2024-0024</div>
-              </div>
-              <div class="scan-time">2:03 PM</div>
-              <span class="badge badge-green"><i data-lucide="check"></i> In</span>
-            </div>
-            <div class="attendance-row">
-              <div class="avatar" style="width:28px;height:28px;font-size:10px;flex-shrink:0;">JP</div>
-              <div style="flex:1;">
-                <div style="font-size:13px;font-weight:500;">Jun Park</div>
-                <div class="student-id">2023-0099</div>
-              </div>
-              <div class="scan-time">2:01 PM</div>
-              <span class="badge badge-green"><i data-lucide="check"></i> In</span>
-            </div>
-            <div class="attendance-row">
-              <div class="avatar" style="width:28px;height:28px;font-size:10px;flex-shrink:0;background:#fee2e2;color:#991b1b;">?</div>
-              <div style="flex:1;">
-                <div style="font-size:13px;font-weight:500;color:var(--color-danger);">Unknown QR</div>
-                <div class="student-id">--</div>
-              </div>
-              <div class="scan-time">1:59 PM</div>
-              <span class="badge badge-red"><i data-lucide="x"></i> Invalid</span>
-            </div>
+            <div style="padding:var(--space-5);text-align:center;color:var(--color-text-muted);font-size:13px;">No attendance recorded yet for this event.</div>
           </div>
           <div class="card-footer" style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:12px;color:var(--color-text-muted);" id="log-count">3 recorded · 1 invalid</span>
+            <span style="font-size:12px;color:var(--color-text-muted);" id="log-count">0 recorded</span>
             <button class="btn btn-secondary btn-sm" onclick="exportCSV()"><i data-lucide="download"></i> Export CSV</button>
           </div>
         </div>
@@ -300,34 +216,126 @@
 <script>
 lucide.createIcons();
 
-let scanCount = 3;
-let scanning = false;
+let activeEventId = 1;
+let scanCount = 0;
+let eventCapacity = 200;
+let html5QrCode = null;
+let isCameraRunning = false;
 
-const mockStudents = [
-  { name: 'Ana Cruz',       id: '2024-0031', initials: 'AC' },
-  { name: 'Lea Tan',        id: '2023-0077', initials: 'LT' },
-  { name: 'Ben Garcia',     id: '2024-0055', initials: 'BG' },
-  { name: 'Sofia Lim',      id: '2025-0009', initials: 'SL' },
-  { name: 'Renz Diaz',      id: '2023-0042', initials: 'RD' },
-];
+document.addEventListener('DOMContentLoaded', async () => {
+  const urlParams = new URLSearchParams(window.location.search);
+  activeEventId = urlParams.get('eventId') || 1;
 
-function toggleScan(){
-  scanning = !scanning;
+  try {
+    const eventRes = await fetch(`http://localhost:5000/api/events/${activeEventId}`);
+    if (eventRes.ok) {
+      const ev = await eventRes.json();
+      eventCapacity = ev.capacity || 200;
+      
+      const noticeTextEl = document.querySelector('.notice-blue .notice-text');
+      if (noticeTextEl) {
+        noticeTextEl.innerHTML = `
+          <strong>Active Event: ${ev.name}</strong><br/>
+          ${ev.date} · ${ev.venue} · ${ev.club} — <a href="events.html" style="text-decoration:underline;">Change event</a>
+        `;
+      }
+    }
+
+    const attRes = await fetch(`http://localhost:5000/api/events/${activeEventId}/attendance`);
+    if (attRes.ok) {
+      const logs = await attRes.json();
+      const logContainer = document.getElementById('attendance-log');
+      logContainer.innerHTML = '';
+      scanCount = logs.length;
+
+      if (logs.length > 0) {
+        logs.forEach(l => {
+          const row = document.createElement('div');
+          row.className = 'attendance-row';
+          row.innerHTML = `
+            <div class="avatar" style="width:28px;height:28px;font-size:10px;flex-shrink:0;">${l.initials}</div>
+            <div style="flex:1;">
+              <div style="font-size:13px;font-weight:500;">${l.name}</div>
+              <div class="student-id">${l.student_id}</div>
+            </div>
+            <div class="scan-time">${l.time ? l.time.slice(11, 16) : now()}</div>
+            <span class="badge badge-green"><i data-lucide="check"></i> In</span>
+          `;
+          logContainer.appendChild(row);
+        });
+      }
+
+      document.getElementById('stat-scanned').textContent = scanCount;
+      document.getElementById('stat-expected').textContent = eventCapacity;
+      const pct = Math.min(Math.round((scanCount / eventCapacity) * 100), 100);
+      document.getElementById('att-pct').textContent = pct + '%';
+      document.getElementById('att-progress').style.width = pct + '%';
+      document.getElementById('log-count').textContent = `${scanCount} recorded`;
+      lucide.createIcons();
+    }
+  } catch (err) {
+    console.error('Error loading event data:', err);
+  }
+});
+
+async function toggleCamera() {
   const btn = document.getElementById('btn-toggle-scan');
   const dot = document.getElementById('scanner-status-dot');
   const txt = document.getElementById('scanner-status-txt');
-  if(scanning){
-    btn.innerHTML = '<i data-lucide="camera-off"></i> Stop Camera';
-    btn.classList.replace('btn-primary','btn-danger');
-    dot.style.background = '#22c55e';
-    txt.textContent = 'Scanning…';
+
+  if (!isCameraRunning) {
+    try {
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode("reader");
+      }
+      
+      await html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => {
+          // 1. Instantly paste decoded QR info into the manual entry text box for visibility
+          const inputField = document.getElementById('manual-id');
+          inputField.value = decodedText;
+
+          // 2. Automatically process and record the attendance
+          manualRecord();
+
+          // 3. Temporarily pause camera scanning to prevent duplicate triggers on the same code
+          html5QrCode.pause();
+          setTimeout(() => {
+            if (isCameraRunning && html5QrCode) {
+              try { html5QrCode.resume(); } catch(e) {}
+            }
+          }, 2500);
+        },
+        (errorMessage) => {
+          // Scanning frames quietly in background
+        }
+      );
+
+      isCameraRunning = true;
+      btn.innerHTML = '<i data-lucide="camera-off"></i> Stop Camera';
+      btn.classList.replace('btn-primary', 'btn-danger');
+      dot.style.background = '#22c55e';
+      txt.textContent = 'Active (Scanning)';
+      lucide.createIcons();
+    } catch (err) {
+      console.error("Camera startup error:", err);
+      alert("Unable to access camera. Please allow camera permissions in your browser.");
+    }
   } else {
-    btn.innerHTML = '<i data-lucide="camera"></i> Start Camera';
-    btn.classList.replace('btn-danger','btn-primary');
-    dot.style.background = '#d1d5db';
-    txt.textContent = 'Idle';
+    try {
+      await html5QrCode.stop();
+      isCameraRunning = false;
+      btn.innerHTML = '<i data-lucide="camera"></i> Start Camera';
+      btn.classList.replace('btn-danger', 'btn-primary');
+      dot.style.background = '#d1d5db';
+      txt.textContent = 'Idle';
+      lucide.createIcons();
+    } catch (err) {
+      console.error("Failed to stop camera:", err);
+    }
   }
-  lucide.createIcons();
 }
 
 function now(){
@@ -336,9 +344,12 @@ function now(){
 
 function addLogEntry(name, id, initials, valid=true){
   const log = document.getElementById('attendance-log');
+  if(log.querySelector('div[style*="text-align:center"]')) {
+    log.innerHTML = '';
+  }
+
   const row = document.createElement('div');
   row.className = 'attendance-row';
-  row.style.animation = 'none';
   row.style.background = valid ? 'var(--color-success-bg)' : 'var(--color-danger-bg)';
   setTimeout(()=>{ row.style.background=''; row.style.transition='background .6s'; }, 600);
 
@@ -359,18 +370,34 @@ function addLogEntry(name, id, initials, valid=true){
   if(valid){
     scanCount++;
     document.getElementById('stat-scanned').textContent = scanCount;
-    const pct = Math.min(Math.round((scanCount/200)*100), 100);
+    const pct = Math.min(Math.round((scanCount / eventCapacity) * 100), 100);
     document.getElementById('att-pct').textContent = pct + '%';
     document.getElementById('att-progress').style.width = pct + '%';
   }
-  document.getElementById('log-count').textContent = scanCount + ' recorded';
+  document.getElementById('log-count').textContent = `${scanCount} recorded`;
 }
 
-function simulateScan(){
-  const s = mockStudents[Math.floor(Math.random() * mockStudents.length)];
-  addLogEntry(s.name, s.id, s.initials, true);
-  if (window.AppState) {
-    AppState.showToast('Attendance Recorded', `${s.name} (${s.id}) verified at entrance scanner.`);
+async function recordAttendanceScan(studentIdentifier) {
+  try {
+    const res = await fetch('http://localhost:5000/api/attendance/scan', {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('token')}`
+      },
+      body: JSON.stringify({ event_id: activeEventId, student_id: studentIdentifier })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      const initials = data.name.split(' ').map(w => w[0]).join('');
+      addLogEntry(data.name, data.student_id, initials, true);
+      if (window.AppState) AppState.showToast('Attendance Recorded', `${data.name} verified at entrance scanner.`);
+    } else {
+      addLogEntry('Unknown Student', studentIdentifier, '?', false);
+      if (window.AppState) AppState.showToast('Invalid QR Pass', `ID/Code ${studentIdentifier} not recognized.`, 'error');
+    }
+  } catch (err) {
+    console.error('Scan error:', err);
   }
 }
 
@@ -378,19 +405,12 @@ function manualRecord(){
   const input = document.getElementById('manual-id');
   const val = input.value.trim();
   if(!val) return;
-  const s = mockStudents.find(x => x.id.toLowerCase() === val.toLowerCase());
-  if(s){
-    addLogEntry(s.name, s.id, s.initials, true);
-    if (window.AppState) AppState.showToast('Manual Entry Recorded', `${s.name} verified.`);
-  } else {
-    addLogEntry('Unknown Student', val, '?', false);
-    if (window.AppState) AppState.showToast('Invalid Student ID', `ID ${val} not found in student roster.`, 'error');
-  }
+  recordAttendanceScan(val);
   input.value = '';
 }
 
 function clearLog(){
-  document.getElementById('attendance-log').innerHTML = '';
+  document.getElementById('attendance-log').innerHTML = `<div style="padding:var(--space-5);text-align:center;color:var(--color-text-muted);font-size:13px;">No attendance recorded yet for this event.</div>`;
   scanCount = 0;
   document.getElementById('stat-scanned').textContent = '0';
   document.getElementById('att-pct').textContent = '0%';
@@ -401,28 +421,21 @@ function clearLog(){
 
 function exportCSV(){
   const rows = document.querySelectorAll('#attendance-log .attendance-row');
-  let csv = `Event Check-in Log: Tech Summit 2026\nVenue: Auditorium A\nGenerated: ${new Date().toLocaleString()}\n\n`;
+  let csv = `Event Check-in Log\nGenerated: ${new Date().toLocaleString()}\n\n`;
   csv += `Student Name,Student ID,Timestamp,Status\n`;
 
-  if (rows.length === 0) {
-    // If no scans yet, export pre-recorded samples
-    mockStudents.forEach(s => {
-      csv += `"${s.name}","${s.id}","${now()}","Verified Present"\n`;
-    });
-  } else {
-    rows.forEach(r => {
-      const name = r.querySelector('div[style*="font-weight:500"]')?.textContent.trim() || 'Unknown';
-      const id = r.querySelector('.student-id')?.textContent.trim() || '';
-      const time = r.querySelector('.scan-time')?.textContent.trim() || '';
-      const status = r.querySelector('.badge')?.textContent.trim() || 'Recorded';
-      csv += `"${name}","${id}","${time}","${status}"\n`;
-    });
-  }
+  rows.forEach(r => {
+    const name = r.querySelector('div[style*="font-weight:500"]')?.textContent.trim() || 'Unknown';
+    const id = r.querySelector('.student-id')?.textContent.trim() || '';
+    const time = r.querySelector('.scan-time')?.textContent.trim() || '';
+    const status = r.querySelector('.badge')?.textContent.trim() || 'Recorded';
+    csv += `"${name}","${id}","${time}","${status}"\n`;
+  });
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = `Live_Attendance_Log_TechSummit_${new Date().toISOString().slice(0,10)}.csv`;
+  link.download = `Live_Attendance_Log_${new Date().toISOString().slice(0,10)}.csv`;
   link.click();
   if (window.AppState) AppState.showToast('CSV Downloaded', 'Live attendance spreadsheet successfully exported.');
 }

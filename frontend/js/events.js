@@ -4,7 +4,7 @@
 
 let cachedEvents = [];
 let activeQREvent = null;
-let currentCalendarDate = new Date(2026, 10, 1); // Default November 2026
+let currentCalendarDate = new Date(2027, 10, 1); // Default January 2027
 
 
 
@@ -95,7 +95,7 @@ function renderUpcoming(data) {
         </div>
         <div class="event-actions">
           <button type="button" class="btn btn-secondary btn-sm" onclick="openQR(${e.id})"><i data-lucide="qr-code"></i> QR Pass</button>
-          <a href="scanner.html" class="btn btn-secondary btn-sm"><i data-lucide="scan-line"></i> Door Check-in</a>
+          <a href="scanner.html?eventId=${e.id}" class="btn btn-secondary btn-sm"><i data-lucide="scan-line"></i> Door Check-In</a>
         </div>
       </div>
     `;
@@ -253,18 +253,20 @@ window.openQR = function(eventId) {
   if (!ev) return;
 
   activeQREvent = ev;
-  const user = window.Auth ? window.Auth.getCurrentUser() : { name: 'Juan Miguel Repas', studentId: '2024-08192', email: 'admin@qcu.edu.ph' };
+  const user = window.Auth ? window.Auth.getCurrentUser() : { name: 'Juan Miguel Repas', student_id: '2024-08192', email: 'student@qcu.edu.ph' };
+  
   const modal = document.getElementById('modal-qr');
   if (modal) {
     modal.querySelector('.modal-title').textContent = `QR Pass — ${ev.name}`;
-    const nameEl = document.getElementById('qr-attendee-name');
-    if (nameEl) nameEl.textContent = user.name;
-    const metaEl = document.getElementById('qr-event-meta');
-    if (metaEl) metaEl.textContent = `${ev.name} · ${ev.venue} · ${ev.date}`;
-    const codeEl = document.getElementById('qr-pass-code');
-    const passCode = `EVT-${ev.id}-${user.name.split(' ').map(w=>w[0]).join('')}-${Math.floor(1000 + Math.random()*9000)}`;
-    if (codeEl) codeEl.textContent = passCode;
-
+    document.getElementById('qr-attendee-name').textContent = user.name;
+    document.getElementById('qr-event-meta').textContent = `${ev.name} · ${ev.venue} · ${ev.date}`;
+    
+    // Unique pass code tied to event, club, and student
+    const clubAcronym = (ev.club || 'CLUB').substring(0, 5).toUpperCase();
+    const studentId = user.student_id || '2024-0000';
+    const passCode = `EVT-${ev.id}-${clubAcronym}-${studentId}`;
+    
+    document.getElementById('qr-pass-code').textContent = passCode;
     renderQRCanvas(passCode, user.name, ev.name);
     modal.classList.add('open');
   }
@@ -353,7 +355,7 @@ function setupEventsForm() {
 
       const payload = {
         name,
-        club: clubSelect ? clubSelect.value : 'CSSG',
+        club_id: clubSelect ? parseInt(clubSelect.value, 10) : 1,
         date,
         time: (timeInput && timeInput.value ? timeInput.value : '13:00') + ' – 5:00 PM',
         venue: venueSelect ? venueSelect.value : 'Auditorium A',
@@ -438,9 +440,34 @@ function renderPastEventsTable(data) {
   if (window.lucide) lucide.createIcons();
 }
 
+
+/* ── Load Clubs Dynamically into Event Creation Dropdown ─────── */
+async function loadClubsIntoEventDropdown() {
+  const selectEl = document.getElementById('select-evt-club');
+  if (!selectEl) return;
+
+  try {
+    const res = await fetch('http://localhost:5000/api/clubs');
+    if (res.ok) {
+      const clubs = await res.json();
+      
+      // Sort clubs in ascending alphabetical order by name
+      clubs.sort((a, b) => a.name.localeCompare(b.name));
+
+      selectEl.innerHTML = clubs.map(c => 
+        `<option value="${c.id}">${c.name}</option>`
+      ).join('');
+    }
+  } catch (err) {
+    console.error('Failed to load clubs for dropdown:', err);
+  }
+}
+
+
 /* ── Init ────────────────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
   loadEvents();
   loadPastEvents();
   setupEventsForm();
+  loadClubsIntoEventDropdown();
 });
