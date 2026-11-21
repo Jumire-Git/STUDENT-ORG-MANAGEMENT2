@@ -20,11 +20,11 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-only-change-me')
 init_db()
 
 # Register Blueprints
+app.register_blueprint(clubs_bp)
 app.register_blueprint(directory_bp)
 app.register_blueprint(auth_bp)
 app.register_blueprint(members_bp)
 app.register_blueprint(announcements_bp)
-app.register_blueprint(clubs_bp)
 app.register_blueprint(bookings_bp)
 app.register_blueprint(events_bp)
 @app.route('/api/health', methods=['GET'])

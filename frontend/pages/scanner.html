@@ -121,11 +121,26 @@
         </button>
       </div>
 
-      <!-- Event Selector Notice -->
-      <div class="notice notice-blue" style="margin-bottom:var(--space-6);">
-        <i data-lucide="calendar"></i>
-        <div class="notice-text">
-          <strong>Active Event: Loading…</strong> — <a href="events.html" style="text-decoration:underline;">Change event</a>
+      <!-- Active Event Banner & Event Switcher -->
+      <div class="card" style="padding:var(--space-4) var(--space-5);margin-bottom:var(--space-6);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--space-4);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);">
+        <div style="display:flex;align-items:center;gap:var(--space-3);">
+          <div style="width:38px;height:38px;border-radius:var(--radius-md);background:var(--color-accent-light);color:var(--color-accent);display:flex;align-items:center;justify-content:center;">
+            <i data-lucide="calendar"></i>
+          </div>
+          <div>
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:var(--color-text-muted);font-weight:600;">Active Event for Door Check-In</div>
+            <div id="active-event-name" style="font-size:15px;font-weight:700;color:var(--color-text-primary);">Loading event details…</div>
+            <div id="active-event-meta" style="font-size:12px;color:var(--color-text-secondary);">Please wait...</div>
+          </div>
+        </div>
+
+        <!-- Event Dropdown Selector -->
+        <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;">
+          <label for="scanner-event-select" style="font-size:12px;font-weight:600;color:var(--color-text-secondary);white-space:nowrap;">Switch Event:</label>
+          <select id="scanner-event-select" class="form-control" style="min-width:260px;font-size:13px;font-weight:500;" onchange="onEventSelectChange(this.value)">
+            <option value="">Loading events…</option>
+          </select>
+          <a href="events.html" class="btn btn-sm btn-secondary" title="View all events on calendar"><i data-lucide="arrow-left"></i> All Events</a>
         </div>
       </div>
 
@@ -221,63 +236,271 @@ let scanCount = 0;
 let eventCapacity = 200;
 let html5QrCode = null;
 let isCameraRunning = false;
+let allEvents = [];
 
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g,
+    c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function now(){
+  return new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+}
+
+/* ── Role Protection & Initialization ───────────────────────── */
 document.addEventListener('DOMContentLoaded', async () => {
+  // Check authorization: scanner is strictly for Officers and Admins
+  const currentUser = window.Auth ? window.Auth.getCurrentUser() : null;
+  if (currentUser && currentUser.role === 'student') {
+    alert('Access restricted: The QR Door Scanner is for Club Officers and Administrators only. Please view your digital passes on the Events page.');
+    window.location.href = 'events.html';
+    return;
+  }
+
+  await loadEventsAndSelect();
+});
+
+/* ── Load All Events & Setup Switcher Dropdown ───────────────── */
+async function loadEventsAndSelect() {
+  const selectEl = document.getElementById('scanner-event-select');
   const urlParams = new URLSearchParams(window.location.search);
-  activeEventId = urlParams.get('eventId') || 1;
+  const paramEventId = urlParams.get('eventId');
 
   try {
-    const eventRes = await fetch(`http://localhost:5000/api/events/${activeEventId}`);
+    const res = await fetch('http://localhost:5000/api/events');
+    if (res.ok) {
+      allEvents = await res.json();
+    }
+  } catch (err) {
+    console.warn('Failed to fetch events from backend:', err);
+    allEvents = [];
+  }
+
+  if (selectEl) {
+    if (allEvents.length === 0) {
+      selectEl.innerHTML = '<option value="1">Tech Summit 2027</option>';
+    } else {
+      selectEl.innerHTML = allEvents.map(e => `
+        <option value="${e.id}">${escapeHtml(e.name)} (${escapeHtml(e.date || 'Upcoming')})</option>
+      `).join('');
+    }
+  }
+
+  // Pre-select: if URL has ?eventId=X use it, else pick the first available event
+  if (paramEventId && allEvents.some(e => String(e.id) === String(paramEventId))) {
+    activeEventId = parseInt(paramEventId, 10);
+  } else if (allEvents.length > 0) {
+    activeEventId = allEvents[0].id;
+  } else {
+    activeEventId = 1;
+  }
+
+  if (selectEl) selectEl.value = activeEventId;
+  await loadEventDetailsAndAttendance(activeEventId);
+}
+
+/* ── Switcher Event Listener ────────────────────────────────── */
+async function onEventSelectChange(newId) {
+  activeEventId = parseInt(newId, 10) || 1;
+  
+  // Update URL without reloading page so sharing/refreshing keeps this event
+  const newUrl = `${window.location.pathname}?eventId=${activeEventId}`;
+  window.history.replaceState({ path: newUrl }, '', newUrl);
+
+  const manualInput = document.getElementById('manual-id');
+  if (manualInput) manualInput.value = '';
+
+  await loadEventDetailsAndAttendance(activeEventId);
+}
+
+/* ── Fetch Event Details & Load Attendance Backlogs ─────────── */
+async function loadEventDetailsAndAttendance(eventId) {
+  // 1. Fetch Event Details
+  try {
+    const eventRes = await fetch(`http://localhost:5000/api/events/${eventId}`);
     if (eventRes.ok) {
       const ev = await eventRes.json();
       eventCapacity = ev.capacity || 200;
       
-      const noticeTextEl = document.querySelector('.notice-blue .notice-text');
-      if (noticeTextEl) {
-        noticeTextEl.innerHTML = `
-          <strong>Active Event: ${ev.name}</strong><br/>
-          ${ev.date} · ${ev.venue} · ${ev.club} — <a href="events.html" style="text-decoration:underline;">Change event</a>
-        `;
-      }
+      const nameEl = document.getElementById('active-event-name');
+      const metaEl = document.getElementById('active-event-meta');
+      if (nameEl) nameEl.textContent = ev.name || 'Campus Event';
+      if (metaEl) metaEl.textContent = `${ev.date || 'TBD'} · ${ev.venue || 'Campus Venue'} · Hosted by ${ev.club || 'Student Council'}`;
     }
+  } catch (err) {
+    console.error('Error fetching event details:', err);
+  }
 
-    const attRes = await fetch(`http://localhost:5000/api/events/${activeEventId}/attendance`);
+  // 2. Fetch Attendance Records for this event
+  const logContainer = document.getElementById('attendance-log');
+  if (!logContainer) return;
+
+  try {
+    const attRes = await fetch(`http://localhost:5000/api/events/${eventId}/attendance`);
     if (attRes.ok) {
       const logs = await attRes.json();
-      const logContainer = document.getElementById('attendance-log');
-      logContainer.innerHTML = '';
       scanCount = logs.length;
+      logContainer.innerHTML = '';
 
       if (logs.length > 0) {
+        // Backlogs exist: render every recorded scan
         logs.forEach(l => {
           const row = document.createElement('div');
           row.className = 'attendance-row';
+          const initials = l.initials || (l.name ? l.name.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase() : 'ST');
           row.innerHTML = `
-            <div class="avatar" style="width:28px;height:28px;font-size:10px;flex-shrink:0;">${l.initials}</div>
+            <div class="avatar" style="width:28px;height:28px;font-size:10px;flex-shrink:0;">${escapeHtml(initials)}</div>
             <div style="flex:1;">
-              <div style="font-size:13px;font-weight:500;">${l.name}</div>
-              <div class="student-id">${l.student_id}</div>
+              <div style="font-size:13px;font-weight:500;">${escapeHtml(l.name)}</div>
+              <div class="student-id">${escapeHtml(l.student_id)}</div>
             </div>
-            <div class="scan-time">${l.time ? l.time.slice(11, 16) : now()}</div>
-            <span class="badge badge-green"><i data-lucide="check"></i> In</span>
+            <div class="scan-time">${escapeHtml(l.time ? l.time.slice(11, 16) : now())}</div>
+            <span class="badge badge-green"><i data-lucide="check"></i> Present</span>
           `;
           logContainer.appendChild(row);
         });
+      } else {
+        // Future or un-scanned event: show clean placeholder state
+        logContainer.innerHTML = `
+          <div style="padding:var(--space-8);text-align:center;color:var(--color-text-muted);">
+            <i data-lucide="clock" style="width:32px;height:32px;margin-bottom:8px;opacity:0.5;"></i>
+            <div style="font-weight:600;font-size:14px;color:var(--color-text-secondary);">No attendance recorded yet</div>
+            <div style="font-size:12px;margin-top:4px;">Entrance scanner is ready. Scanned passes will populate here in real time.</div>
+          </div>
+        `;
       }
 
+      // Update counters & progress
       document.getElementById('stat-scanned').textContent = scanCount;
       document.getElementById('stat-expected').textContent = eventCapacity;
       const pct = Math.min(Math.round((scanCount / eventCapacity) * 100), 100);
       document.getElementById('att-pct').textContent = pct + '%';
       document.getElementById('att-progress').style.width = pct + '%';
       document.getElementById('log-count').textContent = `${scanCount} recorded`;
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
     }
   } catch (err) {
-    console.error('Error loading event data:', err);
+    console.error('Error loading attendance logs:', err);
   }
-});
+}
 
+/* ── Live Log Entry Manager (Supports Verified, Duplicate, and Invalid) ── */
+function addLogEntry(name, id, initials, statusType = 'success', note = '') {
+  const log = document.getElementById('attendance-log');
+  if (log.querySelector('div[style*="text-align:center"]')) {
+    log.innerHTML = '';
+  }
+
+  const isSuccess = statusType === 'success';
+  const isDuplicate = statusType === 'duplicate';
+  const isInvalid = statusType === 'invalid';
+  const isMismatch = statusType === 'mismatch';
+
+  const row = document.createElement('div');
+  row.className = 'attendance-row';
+  
+  let bgHighlight = 'var(--color-success-bg)';
+  let avatarBg = '';
+  let badgeClass = 'badge-green';
+  let badgeIcon = 'check';
+  let badgeText = 'Present';
+
+  if (isDuplicate) {
+    bgHighlight = 'var(--color-warning-bg)';
+    badgeClass = 'badge-amber';
+    badgeIcon = 'alert-triangle';
+    badgeText = 'Already Scanned';
+    avatarBg = 'background:#fef3c7;color:#92400e;';
+  } else if (isMismatch) {
+    bgHighlight = '#fff1f2';
+    badgeClass = 'badge-red';
+    badgeIcon = 'shield-alert';
+    badgeText = 'Wrong Event';
+    avatarBg = 'background:#ffe4e6;color:#e11d48;';
+  } else if (isInvalid) {
+    bgHighlight = 'var(--color-danger-bg)';
+    badgeClass = 'badge-red';
+    badgeIcon = 'x';
+    badgeText = 'Invalid';
+    avatarBg = 'background:#fee2e2;color:#991b1b;';
+  }
+
+  row.style.background = bgHighlight;
+  setTimeout(() => { row.style.background = ''; row.style.transition = 'background .6s'; }, 1000);
+
+  row.innerHTML = `
+    <div class="avatar" style="width:28px;height:28px;font-size:10px;flex-shrink:0;${avatarBg}">${escapeHtml(initials)}</div>
+    <div style="flex:1;">
+      <div style="font-size:13px;font-weight:500;${isInvalid || isMismatch ? 'color:var(--color-danger);' : ''}">${escapeHtml(name)}</div>
+      <div class="student-id">${escapeHtml(id)}${note ? ` · <span style="color:var(--color-text-muted);">${escapeHtml(note)}</span>` : ''}</div>
+    </div>
+    <div class="scan-time">${now()}</div>
+    <span class="badge ${badgeClass}">
+      <i data-lucide="${badgeIcon}"></i> ${badgeText}
+    </span>
+  `;
+  log.insertBefore(row, log.firstChild);
+  if (window.lucide) lucide.createIcons();
+
+  if (isSuccess) {
+    scanCount++;
+    document.getElementById('stat-scanned').textContent = scanCount;
+    const pct = Math.min(Math.round((scanCount / eventCapacity) * 100), 100);
+    document.getElementById('att-pct').textContent = pct + '%';
+    document.getElementById('att-progress').style.width = pct + '%';
+  }
+  document.getElementById('log-count').textContent = `${scanCount} recorded`;
+}
+
+/* ── Process Attendance Scan with Duplicate Protection ───────── */
+async function recordAttendanceScan(studentIdentifier) {
+  try {
+    const res = await fetch('http://localhost:5000/api/attendance/scan', {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('token')}`
+      },
+      body: JSON.stringify({ event_id: activeEventId, student_id: studentIdentifier })
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+      const initials = (data.name || 'Student').split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
+      addLogEntry(data.name, data.student_id, initials, 'success');
+      if (window.AppState) AppState.showToast('Attendance Recorded', `${data.name} verified present.`);
+    } else if (res.status === 409 || data.status === 'already_scanned') {
+      const initials = (data.name || 'Student').split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
+      const timeStr = data.scanned_at ? data.scanned_at.slice(11, 16) : 'earlier';
+      addLogEntry(data.name, data.student_id, initials, 'duplicate', `Previously checked in at ${timeStr}`);
+      if (window.AppState) AppState.showToast('Already Checked In', `${data.name} was already verified earlier!`, 'warning');
+    } else if (res.status === 422 || data.status === 'scope_mismatch') {
+      const passInfo = data.pass_event ? `${data.pass_event} (${data.pass_club || 'Outside Club'})` : 'Outside Event';
+      addLogEntry('Wrong Event Pass', studentIdentifier, '!', 'mismatch', `Issued for: ${passInfo}`);
+      if (window.AppState) {
+        AppState.showToast('Mismatched Event Pass', data.error || 'This QR pass is not valid for this event.', 'error');
+      } else {
+        alert(data.error || 'This QR pass is not valid for this event.');
+      }
+    } else {
+      addLogEntry('Unknown / Unregistered', studentIdentifier, '?', 'invalid');
+      if (window.AppState) AppState.showToast('Invalid QR Pass', data.error || `Code '${studentIdentifier}' not recognized.`, 'error');
+    }
+  } catch (err) {
+    console.error('Scan error:', err);
+    addLogEntry('Network Error', studentIdentifier, '!', 'invalid');
+  }
+}
+
+function manualRecord(){
+  const input = document.getElementById('manual-id');
+  const val = input.value.trim();
+  if(!val) return;
+  recordAttendanceScan(val);
+  input.value = '';
+}
+
+/* ── Camera Toggle & Real QR Stream ─────────────────────────── */
 async function toggleCamera() {
   const btn = document.getElementById('btn-toggle-scan');
   const dot = document.getElementById('scanner-status-dot');
@@ -293,24 +516,21 @@ async function toggleCamera() {
         { facingMode: "environment" },
         { fps: 10, qrbox: { width: 220, height: 220 } },
         (decodedText) => {
-          // 1. Instantly paste decoded QR info into the manual entry text box for visibility
           const inputField = document.getElementById('manual-id');
-          inputField.value = decodedText;
+          if (inputField) inputField.value = decodedText;
 
-          // 2. Automatically process and record the attendance
-          manualRecord();
+          // Process scan
+          recordAttendanceScan(decodedText);
 
-          // 3. Temporarily pause camera scanning to prevent duplicate triggers on the same code
-          html5QrCode.pause();
+          // Temporarily pause camera scanning for 2.5s to avoid duplicate frame triggers
+          try { html5QrCode.pause(); } catch(e) {}
           setTimeout(() => {
             if (isCameraRunning && html5QrCode) {
               try { html5QrCode.resume(); } catch(e) {}
             }
           }, 2500);
         },
-        (errorMessage) => {
-          // Scanning frames quietly in background
-        }
+        () => { /* background scanning frames */ }
       );
 
       isCameraRunning = true;
@@ -318,7 +538,7 @@ async function toggleCamera() {
       btn.classList.replace('btn-primary', 'btn-danger');
       dot.style.background = '#22c55e';
       txt.textContent = 'Active (Scanning)';
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
     } catch (err) {
       console.error("Camera startup error:", err);
       alert("Unable to access camera. Please allow camera permissions in your browser.");
@@ -331,97 +551,36 @@ async function toggleCamera() {
       btn.classList.replace('btn-danger', 'btn-primary');
       dot.style.background = '#d1d5db';
       txt.textContent = 'Idle';
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
     } catch (err) {
       console.error("Failed to stop camera:", err);
     }
   }
 }
 
-function now(){
-  return new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
-}
-
-function addLogEntry(name, id, initials, valid=true){
-  const log = document.getElementById('attendance-log');
-  if(log.querySelector('div[style*="text-align:center"]')) {
-    log.innerHTML = '';
-  }
-
-  const row = document.createElement('div');
-  row.className = 'attendance-row';
-  row.style.background = valid ? 'var(--color-success-bg)' : 'var(--color-danger-bg)';
-  setTimeout(()=>{ row.style.background=''; row.style.transition='background .6s'; }, 600);
-
-  row.innerHTML = `
-    <div class="avatar" style="width:28px;height:28px;font-size:10px;flex-shrink:0;${!valid?'background:#fee2e2;color:#991b1b;':''}">${initials}</div>
-    <div style="flex:1;">
-      <div style="font-size:13px;font-weight:500;${!valid?'color:var(--color-danger);':''}">${name}</div>
-      <div class="student-id">${id}</div>
-    </div>
-    <div class="scan-time">${now()}</div>
-    <span class="badge ${valid?'badge-green':'badge-red'}">
-      <i data-lucide="${valid?'check':'x'}"></i> ${valid?'In':'Invalid'}
-    </span>
-  `;
-  log.insertBefore(row, log.firstChild);
-  lucide.createIcons();
-
-  if(valid){
-    scanCount++;
-    document.getElementById('stat-scanned').textContent = scanCount;
-    const pct = Math.min(Math.round((scanCount / eventCapacity) * 100), 100);
-    document.getElementById('att-pct').textContent = pct + '%';
-    document.getElementById('att-progress').style.width = pct + '%';
-  }
-  document.getElementById('log-count').textContent = `${scanCount} recorded`;
-}
-
-async function recordAttendanceScan(studentIdentifier) {
-  try {
-    const res = await fetch('http://localhost:5000/api/attendance/scan', {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`
-      },
-      body: JSON.stringify({ event_id: activeEventId, student_id: studentIdentifier })
-    });
-    const data = await res.json();
-    if (res.ok) {
-      const initials = data.name.split(' ').map(w => w[0]).join('');
-      addLogEntry(data.name, data.student_id, initials, true);
-      if (window.AppState) AppState.showToast('Attendance Recorded', `${data.name} verified at entrance scanner.`);
-    } else {
-      addLogEntry('Unknown Student', studentIdentifier, '?', false);
-      if (window.AppState) AppState.showToast('Invalid QR Pass', `ID/Code ${studentIdentifier} not recognized.`, 'error');
-    }
-  } catch (err) {
-    console.error('Scan error:', err);
-  }
-}
-
-function manualRecord(){
-  const input = document.getElementById('manual-id');
-  const val = input.value.trim();
-  if(!val) return;
-  recordAttendanceScan(val);
-  input.value = '';
-}
-
 function clearLog(){
-  document.getElementById('attendance-log').innerHTML = `<div style="padding:var(--space-5);text-align:center;color:var(--color-text-muted);font-size:13px;">No attendance recorded yet for this event.</div>`;
+  const logContainer = document.getElementById('attendance-log');
+  if (logContainer) {
+    logContainer.innerHTML = `
+      <div style="padding:var(--space-8);text-align:center;color:var(--color-text-muted);">
+        <i data-lucide="clock" style="width:32px;height:32px;margin-bottom:8px;opacity:0.5;"></i>
+        <div style="font-weight:600;font-size:14px;color:var(--color-text-secondary);">Log Cleared</div>
+        <div style="font-size:12px;margin-top:4px;">Display log reset. Database records are retained.</div>
+      </div>
+    `;
+  }
   scanCount = 0;
   document.getElementById('stat-scanned').textContent = '0';
   document.getElementById('att-pct').textContent = '0%';
   document.getElementById('att-progress').style.width = '0%';
   document.getElementById('log-count').textContent = '0 recorded';
-  if (window.AppState) AppState.showToast('Log Reset', 'Attendance log cleared.');
+  if (window.AppState) AppState.showToast('Display Cleared', 'Attendance display view cleared.');
+  if (window.lucide) lucide.createIcons();
 }
 
 function exportCSV(){
   const rows = document.querySelectorAll('#attendance-log .attendance-row');
-  let csv = `Event Check-in Log\nGenerated: ${new Date().toLocaleString()}\n\n`;
+  let csv = `Event Check-in Log (Event ID: ${activeEventId})\nGenerated: ${new Date().toLocaleString()}\n\n`;
   csv += `Student Name,Student ID,Timestamp,Status\n`;
 
   rows.forEach(r => {
@@ -435,9 +594,9 @@ function exportCSV(){
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = `Live_Attendance_Log_${new Date().toISOString().slice(0,10)}.csv`;
+  link.download = `Attendance_Event_${activeEventId}_${new Date().toISOString().slice(0,10)}.csv`;
   link.click();
-  if (window.AppState) AppState.showToast('CSV Downloaded', 'Live attendance spreadsheet successfully exported.');
+  if (window.AppState) AppState.showToast('CSV Exported', 'Live attendance spreadsheet successfully downloaded.');
 }
 </script>
 <script src="../js/app-state.js"></script>

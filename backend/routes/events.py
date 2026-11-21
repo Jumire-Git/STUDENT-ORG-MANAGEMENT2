@@ -6,21 +6,39 @@ import io
 
 events_bp = Blueprint('events', __name__)
 
-@events_bp.route('/api/events', methods=['GET'])
-def get_events():
+def ensure_event_columns():
+    """Self-healing: ensures events table has capacity and club_id columns, and all users have valid student_id."""
     conn = get_db_connection()
-    try:
-        cursor = conn.cursor()
-        # Self-healing: ensure capacity column exists
+    cursor = conn.cursor()
+    for col, col_type in [
+        ('capacity', 'INTEGER DEFAULT 200'),
+        ('club_id', 'INTEGER DEFAULT 1')
+    ]:
         try:
-            cursor.execute("ALTER TABLE events ADD COLUMN capacity INTEGER DEFAULT 200")
+            cursor.execute(f"ALTER TABLE events ADD COLUMN {col} {col_type}")
             conn.commit()
         except sqlite3.OperationalError:
             pass
 
+    # Ensure admin and faculty accounts have registered student_id / campus IDs
+    try:
+        cursor.execute("UPDATE users SET student_id = '2024-0006', course = 'Administration' WHERE id = 6 AND (student_id IS NULL OR student_id = '')")
+        cursor.execute("UPDATE users SET student_id = '2024-0007', course = 'Faculty of Computer Science' WHERE id = 7 AND (student_id IS NULL OR student_id = '')")
+        conn.commit()
+    except Exception:
+        pass
+    conn.close()
+
+@events_bp.route('/api/events', methods=['GET'])
+def get_events():
+    ensure_event_columns()
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
         rows = cursor.execute('''
             SELECT e.id, e.title as name, e.description, e.speaker, e.start_time, e.venue, e.capacity, e.club_id,
                    COALESCE(c.name, 'Computer Science Society of the Philippines') as club,
+                   COALESCE(c.acronym, 'CLUB') as club_acronym,
                    (SELECT COUNT(*) FROM attendance a WHERE a.event_id = e.id) as registered
             FROM events e
             LEFT JOIN clubs c ON e.club_id = c.id
@@ -39,6 +57,8 @@ def get_events():
                 "id": r["id"],
                 "name": r["name"],
                 "club": r["club"],
+                "club_id": r["club_id"],
+                "club_acronym": r["club_acronym"],
                 "date": f"{month} {day}, 2027",
                 "day": day,
                 "month": month,
@@ -59,6 +79,7 @@ def get_single_event(event_id):
         r = conn.execute('''
             SELECT e.id, e.title as name, e.description, e.speaker, e.start_time, e.venue, e.club_id,
                    COALESCE(c.name, 'Computer Science Society of the Philippines') as club,
+                   COALESCE(c.acronym, 'CLUB') as club_acronym,
                    (SELECT COUNT(*) FROM attendance a WHERE a.event_id = e.id) as registered
             FROM events e
             LEFT JOIN clubs c ON e.club_id = c.id
@@ -72,6 +93,8 @@ def get_single_event(event_id):
             "id": r["id"],
             "name": r["name"],
             "club": r["club"],
+            "club_id": r["club_id"],
+            "club_acronym": r["club_acronym"],
             "date": r["start_time"],
             "venue": r["venue"] or "Auditorium A",
             "capacity": 200,
@@ -167,34 +190,151 @@ def create_event():
         }
     }), 201
 
+@events_bp.route('/api/qr', methods=['GET'])
+def generate_qr():
+    """Generates a genuine standard scannable QR image on the fly."""
+    text = (request.args.get('text') or '').strip()
+    if not text:
+        return jsonify({"error": "Text parameter is required."}), 400
+    try:
+        import qrcode
+        from flask import send_file
+        
+        qr = qrcode.QRCode(
+            version=1,
+            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            box_size=8,
+            border=2,
+        )
+        qr.add_data(text)
+        qr.make(fit=True)
+        img = qr.make_image(fill_color="black", back_color="white")
+        
+        buf = io.BytesIO()
+        img.save(buf, format='PNG')
+        buf.seek(0)
+        return send_file(buf, mimetype='image/png')
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 @events_bp.route('/api/attendance/scan', methods=['POST'])
 def record_attendance():
-    data = request.get_json() or {}
-    event_id = data.get('event_id', 1)
-    raw_input = data.get('student_id', '').strip()
+    data = request.get_json(silent=True) or {}
+    door_event_id = data.get('event_id', 1)
+    raw_input = (data.get('student_id') or '').strip()
 
     if not raw_input:
-        return jsonify({"error": "Student ID or QR pass is required"}), 400
+        return jsonify({"error": "Student ID or QR pass is required."}), 400
 
-    # Automatically extract student ID from QR pass code (e.g. EVT-1-COMPU-2022-0101 -> 2022-0101)
+    # Parse QR payload or manual input:
     student_identifier = raw_input
-    if raw_input.startswith("EVT-"):
+    pass_event_id = None
+    pass_club_tag = None
+
+    # Support format EVT:1|STUDENT:2022-0101
+    if "STUDENT:" in raw_input:
+        for chunk in raw_input.split('|'):
+            chunk = chunk.strip()
+            if chunk.startswith("EVT:"):
+                try: pass_event_id = int(chunk.split(':', 1)[1])
+                except ValueError: pass
+            elif chunk.startswith("STUDENT:"):
+                student_identifier = chunk.split(':', 1)[1].strip()
+    # Support format EVT-1-CSSG-2022-0101
+    elif raw_input.startswith("EVT-"):
         parts = raw_input.split('-')
-        if len(parts) >= 2:
+        if len(parts) >= 4:
+            try: pass_event_id = int(parts[1])
+            except ValueError: pass
+            pass_club_tag = parts[2]
             student_identifier = f"{parts[-2]}-{parts[-1]}"
 
     conn = get_db_connection()
     try:
+        # 1. Fetch active door event details
+        door_event = conn.execute('''
+            SELECT e.id, e.title, e.club_id, COALESCE(c.name, 'Campus Organization') as club_name, c.acronym as club_acronym
+            FROM events e
+            LEFT JOIN clubs c ON e.club_id = c.id
+            WHERE e.id = ?
+        ''', (door_event_id,)).fetchone()
+
+        # 2. Strict Club & Event Scope Check:
+        # If the QR pass was issued for a specific event / club, verify it matches the active door event!
+        if pass_event_id and pass_event_id != door_event_id:
+            pass_event = conn.execute('''
+                SELECT e.id, e.title, e.club_id, COALESCE(c.name, 'Campus Organization') as club_name, c.acronym as club_acronym
+                FROM events e
+                LEFT JOIN clubs c ON e.club_id = c.id
+                WHERE e.id = ?
+            ''', (pass_event_id,)).fetchone()
+
+            pass_title = pass_event['title'] if pass_event else f"Event #{pass_event_id}"
+            pass_club = pass_event['club_name'] if pass_event else (pass_club_tag or "Outside Club")
+            door_title = door_event['title'] if door_event else f"Event #{door_event_id}"
+            door_club = door_event['club_name'] if door_event else "Current Club"
+
+            if pass_event and door_event and pass_event['club_id'] != door_event['club_id']:
+                error_msg = f"Mismatched Club Scope: This QR pass was issued for '{pass_club}' ({pass_title}) and cannot be scanned for '{door_club}' ({door_title})."
+                scope_type = "club_mismatch"
+            else:
+                error_msg = f"Mismatched Event Pass: This QR pass is for '{pass_title}' and is not valid for '{door_title}'."
+                scope_type = "event_mismatch"
+
+            return jsonify({
+                "status": "scope_mismatch",
+                "scope_type": scope_type,
+                "error": error_msg,
+                "pass_event": pass_title,
+                "pass_club": pass_club,
+                "current_event": door_title,
+                "current_club": door_club
+            }), 422
+
+        target_event_id = door_event_id
+
+        # 3. Locate user in campus database
         user = conn.execute('''
-            SELECT id, name, student_id FROM users 
-            WHERE student_id = ? OR email = ? OR student_id = ?
+            SELECT id, name, student_id, email, course FROM users 
+            WHERE student_id = ? OR lower(email) = lower(?) OR student_id = ?
         ''', (raw_input, raw_input, student_identifier)).fetchone()
 
+        # Fallback for synthetic student IDs like 2024-0006 or 2024-000X
+        if not user and student_identifier.startswith("2024-000"):
+            try:
+                fallback_uid = int(student_identifier.replace("2024-000", ""))
+                user = conn.execute('SELECT id, name, student_id, email, course FROM users WHERE id = ?', (fallback_uid,)).fetchone()
+                if user:
+                    conn.execute('UPDATE users SET student_id = ? WHERE id = ?', (student_identifier, user['id']))
+                    conn.commit()
+            except ValueError:
+                pass
+
         if not user:
-            return jsonify({"error": f"Student ID '{raw_input}' not found."}), 404
+            return jsonify({"error": f"Student ID '{raw_input}' not found in campus database."}), 404
+
+        # 4. Check for duplicate check-in for this event
+        existing_scan = conn.execute('''
+            SELECT scanned_at FROM attendance 
+            WHERE event_id = ? AND user_id = ?
+        ''', (target_event_id, user['id'])).fetchone()
+
+        if existing_scan:
+            return jsonify({
+                "status": "already_scanned",
+                "name": user['name'],
+                "student_id": user['student_id'] or student_identifier,
+                "course": user['course'] or 'General Student',
+                "scanned_at": existing_scan['scanned_at'],
+                "message": f"{user['name']} was already checked in at {existing_scan['scanned_at']}."
+            }), 409
+
+        from datetime import datetime
+        now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
         cursor = conn.cursor()
-        cursor.execute('INSERT INTO attendance (event_id, user_id) VALUES (?, ?)', (event_id, user['id']))
+        cursor.execute('INSERT INTO attendance (event_id, user_id, scanned_at) VALUES (?, ?, ?)', 
+                       (target_event_id, user['id'], now_str))
         conn.commit()
     except Exception as e:
         conn.rollback()
@@ -204,8 +344,11 @@ def record_attendance():
 
     return jsonify({
         "success": True,
+        "status": "verified",
         "name": user['name'],
         "student_id": user['student_id'] or student_identifier,
+        "course": user['course'] or 'General Student',
+        "scanned_at": now_str,
         "message": f"Attendance recorded for {user['name']}"
     }), 200
 

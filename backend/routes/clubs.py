@@ -20,6 +20,13 @@ def ensure_club_columns():
             conn.commit()
         except sqlite3.OperationalError:
             pass # Column already exists
+
+    try:
+        cursor.execute("UPDATE clubs SET acronym = 'CSSG' WHERE id = 1 AND (acronym IS NULL OR acronym = '')")
+        cursor.execute("UPDATE clubs SET acronym = 'ITS' WHERE id = 2 AND (acronym IS NULL OR acronym = '')")
+        conn.commit()
+    except Exception:
+        pass
     conn.close()
 
 @clubs_bp.route('/api/clubs', methods=['GET'])
@@ -27,13 +34,32 @@ def get_clubs():
     ensure_club_columns()
     conn = get_db_connection()
     try:
-        clubs = conn.execute('''
+        cm_cols = [col["name"] for col in conn.execute("PRAGMA table_info(club_members)").fetchall()]
+        role_col = "role_in_club" if "role_in_club" in cm_cols else ("role" if "role" in cm_cols else None)
+
+        if role_col:
+            president_subquery = f'''
+                COALESCE(
+                    (SELECT u.name
+                     FROM club_members cm
+                     JOIN users u ON cm.user_id = u.id
+                     WHERE cm.club_id = c.id
+                       AND LOWER(cm.{role_col}) = 'president'
+                     LIMIT 1),
+                    'Unassigned'
+                )
+            '''
+        else:
+            president_subquery = "'Unassigned'"
+
+        clubs = conn.execute(f'''
             SELECT c.id, c.name, c.description, c.contact_email, c.status, c.category, c.logo,
-                   (SELECT COUNT(*) FROM club_members cm WHERE cm.club_id = c.id) as members_count,
-                   (SELECT COUNT(*) FROM events e WHERE e.venue = c.name OR e.title LIKE '%' || c.name || '%' OR e.description LIKE '%' || c.name || '%') as events_count
+                   {president_subquery} AS president_name,
+                   (SELECT COUNT(*) FROM club_members cm WHERE cm.club_id = c.id) AS members_count,
+                   (SELECT COUNT(*) FROM events e WHERE e.venue = c.name OR e.title LIKE '%' || c.name || '%' OR e.description LIKE '%' || c.name || '%') AS events_count
             FROM clubs c
         ''').fetchall()
-        
+
         clubs_list = [
             {
                 "id": c["id"],
@@ -41,6 +67,8 @@ def get_clubs():
                 "description": c["description"],
                 "email": c["contact_email"],
                 "category": c["category"] or "Technical",
+                "president": c["president_name"],
+                "president_name": c["president_name"],
                 "logo": c["logo"] or "CS",
                 "members": c["members_count"] or 0,
                 "events": c["events_count"] or 0,
@@ -48,6 +76,9 @@ def get_clubs():
             }
             for c in clubs
         ]
+    except Exception as e:
+        print("Error in get_clubs:", e)
+        return jsonify({"error": str(e)}), 500
     finally:
         conn.close()
     return jsonify(clubs_list), 200
@@ -67,6 +98,7 @@ def create_club():
     description = (data.get('description') or '').strip()
     contact_email = (data.get('contact_email') or '').strip()
     logo = (data.get('logo') or acronym[:2]).strip()
+    president_name = (data.get('president') or '').strip()
 
     if not name:
         return jsonify({"message": "Club name is required."}), 400
@@ -78,10 +110,31 @@ def create_club():
         VALUES (?, ?, ?, ?, ?, ?)
     ''', (name, acronym, category, description, contact_email, logo))
     club_id = cursor.lastrowid
+
+    if president_name:
+        pres_user = cursor.execute('SELECT id FROM users WHERE LOWER(name) = ? OR LOWER(email) = ?', 
+                                   (president_name.lower(), president_name.lower())).fetchone()
+        if pres_user:
+            cursor.execute('INSERT INTO club_members (club_id, user_id, role_in_club, status) VALUES (?, ?, ?, ?)',
+                           (club_id, pres_user['id'], 'President', 'Approved'))
+            cursor.execute("UPDATE users SET role = 'officer' WHERE id = ? AND role = 'student'", (pres_user['id'],))
+
     conn.commit()
     conn.close()
 
     return jsonify({"status": "success", "message": "Club created successfully!", "id": club_id}), 201
+
+@clubs_bp.route('/api/clubs/<int:club_id>', methods=['GET'])
+def get_club_profile(club_id):
+    ensure_club_columns()
+    conn = get_db_connection()
+    try:
+        club = conn.execute('SELECT * FROM clubs WHERE id = ?', (club_id,)).fetchone()
+        if not club:
+            return jsonify({"error": "Club not found"}), 404
+        return jsonify(dict(club)), 200
+    finally:
+        conn.close()
 
 @clubs_bp.route('/api/clubs/<int:club_id>', methods=['PATCH'])
 def update_club(club_id):

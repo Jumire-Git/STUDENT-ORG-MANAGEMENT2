@@ -1,7 +1,7 @@
 import sqlite3
 import os
 
-DB_NAME = "database.db"
+DB_NAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "database.db")
 
 def get_db_connection():
     conn = sqlite3.connect(DB_NAME)
@@ -100,7 +100,10 @@ def init_db():
             description TEXT,
             speaker TEXT,
             start_time TEXT,
-            venue TEXT
+            venue TEXT,
+            club_id INTEGER DEFAULT 1,
+            capacity INTEGER DEFAULT 200,
+            FOREIGN KEY (club_id) REFERENCES clubs (id)
         )
     ''')
 

@@ -30,7 +30,8 @@ def login():
             "id": user['id'],
             "name": user['name'],
             "email": user['email'],
-            "role": user['role']
+            "role": user['role'],
+            "student_id": user['student_id'] if 'student_id' in user.keys() else None
         }
     }), 200
 

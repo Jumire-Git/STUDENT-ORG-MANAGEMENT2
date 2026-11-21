@@ -42,7 +42,7 @@ def current_user():
     conn = get_db_connection()
     try:
         # Role is re-read from the database every request, so a role change applies immediately
-        row = conn.execute('SELECT id, name, email, role FROM users WHERE id = ?',
+        row = conn.execute('SELECT id, name, email, role, student_id, course FROM users WHERE id = ?',
                            (data.get('uid'),)).fetchone()
         return dict(row) if row else None
     finally:

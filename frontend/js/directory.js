@@ -95,6 +95,10 @@ function renderGrid(data) {
           </div>
         </div>
         <div class="club-desc">${c.description || 'No description provided.'}</div>
+        <div style="font-size:12px;color:var(--color-text-secondary);display:flex;align-items:center;gap:6px;">
+          <i data-lucide="crown" style="width:13px;height:13px;color:#f59e0b;"></i>
+          <span>President: <strong style="color:var(--color-text-primary);">${c.president || c.president_name || 'Unassigned'}</strong></span>
+        </div>
         <div class="club-stats">
           <div class="club-stat"><div class="club-stat-val">${c.member_count ?? 0}</div><div class="club-stat-lbl">Members</div></div>
           <div class="club-stat"><div class="club-stat-val">${c.events ?? 0}</div><div class="club-stat-lbl">Events</div></div>
@@ -128,7 +132,7 @@ function renderTable(data) {
         </div>
       </td>
       <td><span class="badge badge-blue">${c.category || 'Technical'}</span></td>
-      <td>Student Lead</td>
+      <td><span style="font-weight:500;">${c.president || c.president_name || 'Unassigned'}</span></td>
       <td>${c.member_count ?? 0}</td>
       <td><span class="badge ${((c.status || 'Active').toLowerCase() === 'active') ? 'badge-green' : 'badge-red'}">${c.status || 'Active'}</span></td>
     </tr>
@@ -141,9 +145,14 @@ function filterClubs() {
   const q   = (document.getElementById('search-clubs')?.value || '').toLowerCase();
   const cat = (document.getElementById('filter-type')?.value || '');
   
-  const filtered = globalClubs.filter(c =>
-    (!q || c.name.toLowerCase().includes(q) || (c.description && c.description.toLowerCase().includes(q)))
-  );
+  const filtered = globalClubs.filter(c => {
+    const pres = (c.president || c.president_name || '').toLowerCase();
+    const name = (c.name || '').toLowerCase();
+    const desc = (c.description || '').toLowerCase();
+    const matchesQuery = !q || name.includes(q) || desc.includes(q) || pres.includes(q);
+    const matchesCat = !cat || cat === 'All' || cat === 'All Categories' || (c.category && c.category.toLowerCase() === cat.toLowerCase());
+    return matchesQuery && matchesCat;
+  });
   
   renderGrid(filtered);
   renderTable(filtered);
@@ -170,6 +179,7 @@ function setupAddClubForm() {
     const name = (document.getElementById('input-club-name')?.value || '').trim();
     const category = document.getElementById('select-club-cat')?.value || 'Technical';
     const description = (document.getElementById('input-club-desc')?.value || '').trim();
+    const president = (document.getElementById('input-club-pres')?.value || '').trim();
     const acronym = name.substring(0, 4).toUpperCase();
     
     if (!name) {
@@ -182,7 +192,8 @@ function setupAddClubForm() {
       acronym,
       category,
       description,
-      contact_email: `${acronym.toLowerCase()}@qcu.edu.ph`
+      contact_email: `${acronym.toLowerCase()}@qcu.edu.ph`,
+      president
     };
 
     try {
@@ -201,6 +212,8 @@ function setupAddClubForm() {
         if (nameInput) nameInput.value = '';
         const descInput = document.getElementById('input-club-desc');
         if (descInput) descInput.value = '';
+        const presInput = document.getElementById('input-club-pres');
+        if (presInput) presInput.value = '';
 
         loadClubsFromBackend(); // Instantly refresh grid, table, and counts!
       } else {

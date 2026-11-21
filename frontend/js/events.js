@@ -59,6 +59,9 @@ function renderUpcoming(data) {
   const tabBadgeEl = document.getElementById('tab-upcoming-badge');
   if (tabBadgeEl) tabBadgeEl.textContent = data.length;
 
+  const currUser = window.Auth ? window.Auth.getCurrentUser() : null;
+  const isOfficerOrAdmin = currUser && (currUser.role === 'officer' || currUser.role === 'admin' || currUser.role === 'faculty');
+
   container.innerHTML = data.map(e => {
     const pct = Math.min(100, Math.round(((e.registered || 0) / (e.capacity || 200)) * 100));
     
@@ -95,7 +98,7 @@ function renderUpcoming(data) {
         </div>
         <div class="event-actions">
           <button type="button" class="btn btn-secondary btn-sm" onclick="openQR(${e.id})"><i data-lucide="qr-code"></i> QR Pass</button>
-          <a href="scanner.html?eventId=${e.id}" class="btn btn-secondary btn-sm"><i data-lucide="scan-line"></i> Door Check-In</a>
+          ${isOfficerOrAdmin ? `<a href="scanner.html?eventId=${e.id}" class="btn btn-secondary btn-sm"><i data-lucide="scan-line"></i> Door Check-In</a>` : ''}
         </div>
       </div>
     `;
@@ -253,74 +256,83 @@ window.openQR = function(eventId) {
   if (!ev) return;
 
   activeQREvent = ev;
-  const user = window.Auth ? window.Auth.getCurrentUser() : { name: 'Juan Miguel Repas', student_id: '2024-08192', email: 'student@qcu.edu.ph' };
+  const user = window.Auth ? window.Auth.getCurrentUser() : null;
+  const userName = user ? user.name : 'Student Attendee';
+  const studentId = user && user.student_id ? user.student_id : (user && user.id ? `2024-000${user.id}` : '2022-0101');
   
   const modal = document.getElementById('modal-qr');
   if (modal) {
     modal.querySelector('.modal-title').textContent = `QR Pass — ${ev.name}`;
-    document.getElementById('qr-attendee-name').textContent = user.name;
+    document.getElementById('qr-attendee-name').textContent = userName;
     document.getElementById('qr-event-meta').textContent = `${ev.name} · ${ev.venue} · ${ev.date}`;
     
-    // Unique pass code tied to event, club, and student
-    const clubAcronym = (ev.club || 'CLUB').substring(0, 5).toUpperCase();
-    const studentId = user.student_id || '2024-0000';
+    // Unique pass code tied to event, club, and student — use real acronym from DB
+    const clubAcronym = (ev.club_acronym || (ev.club || 'CLUB').substring(0, 5)).toUpperCase().replace(/\s+/g, '');
     const passCode = `EVT-${ev.id}-${clubAcronym}-${studentId}`;
     
     document.getElementById('qr-pass-code').textContent = passCode;
-    renderQRCanvas(passCode, user.name, ev.name);
+    renderRealQR(passCode, userName, ev.name);
     modal.classList.add('open');
   }
 };
 
-function renderQRCanvas(code, name, eventName) {
-  const canvas = document.getElementById('qr-canvas-preview');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const size = canvas.width;
+function renderRealQR(code, name, eventName) {
+  const container = document.getElementById('qrcode-container');
+  if (!container) return;
+  container.innerHTML = '';
 
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, size, size);
-
-  ctx.fillStyle = '#0f172a';
-  const margin = 20;
-  const matrixSize = 25;
-  const cellSize = (size - margin * 2) / matrixSize;
-
-  function drawCorner(x, y) {
-    ctx.fillRect(x, y, cellSize * 7, cellSize * 7);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + cellSize, y + cellSize, cellSize * 5, cellSize * 5);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x + cellSize * 2, y + cellSize * 2, cellSize * 3, cellSize * 3);
-  }
-
-  drawCorner(margin, margin);
-  drawCorner(size - margin - cellSize * 7, margin);
-  drawCorner(margin, size - margin - cellSize * 7);
-
-  let seed = 0;
-  for (let i = 0; i < code.length; i++) seed += code.charCodeAt(i);
-
-  for (let r = 0; r < matrixSize; r++) {
-    for (let c = 0; c < matrixSize; c++) {
-      if ((r < 8 && c < 8) || (r < 8 && c >= matrixSize - 8) || (r >= matrixSize - 8 && c < 8)) continue;
-      const pseudoRandom = Math.sin(seed * (r * matrixSize + c)) * 10000;
-      if (pseudoRandom - Math.floor(pseudoRandom) > 0.5) {
-        ctx.fillRect(margin + c * cellSize, margin + r * cellSize, cellSize - 0.5, cellSize - 0.5);
-      }
+  // 1. Try standard client-side QRCode engine if loaded
+  if (typeof QRCode !== 'undefined') {
+    try {
+      new QRCode(container, {
+        text: code,
+        width: 200,
+        height: 200,
+        colorDark: "#0f172a",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+      });
+      return;
+    } catch (e) {
+      console.warn("Client QRCode generator error, falling back to API:", e);
     }
   }
+
+  // 2. Direct backend fallback using Flask /api/qr endpoint
+  const img = document.createElement('img');
+  img.id = 'qr-img-preview';
+  img.src = `http://localhost:5000/api/qr?text=${encodeURIComponent(code)}`;
+  img.alt = `QR Pass for ${name}`;
+  img.width = 200;
+  img.height = 200;
+  img.style.borderRadius = "8px";
+  img.style.display = "block";
+  container.appendChild(img);
 }
 
 window.downloadQRPass = function() {
-  const canvas = document.getElementById('qr-canvas-preview');
-  if (!canvas) return;
+  const container = document.getElementById('qrcode-container');
+  if (!container) return;
   const user = window.Auth ? window.Auth.getCurrentUser() : { name: 'Attendee' };
-  const link = document.createElement('a');
-  link.download = `QR_Pass_${activeQREvent ? activeQREvent.name.replace(/\s+/g, '_') : 'Event'}_${user.name.replace(/\s+/g, '_')}.png`;
-  link.href = canvas.toDataURL('image/png');
-  link.click();
-  if (window.AppState) AppState.showToast('Pass Downloaded', 'Digital QR pass image saved to your device.');
+  const eventName = activeQREvent ? activeQREvent.name.replace(/\s+/g, '_') : 'Event';
+  const fileName = `QR_Pass_${eventName}_${user.name.replace(/\s+/g, '_')}.png`;
+
+  const canvas = container.querySelector('canvas');
+  const img = container.querySelector('img');
+
+  if (canvas) {
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  } else if (img) {
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = img.src;
+    link.target = '_blank';
+    link.click();
+  }
+  if (window.AppState) AppState.showToast('Pass Downloaded', 'Digital QR pass saved to your device.');
 };
 
 window.emailQRPass = function() {
