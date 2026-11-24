@@ -3,6 +3,10 @@ from flask import Blueprint, jsonify, request, Response
 from database import get_db_connection
 import csv
 import io
+from datetime import timedelta
+
+import helpers
+from permissions import current_user
 
 events_bp = Blueprint('events', __name__)
 
@@ -31,53 +35,62 @@ def ensure_event_columns():
 
 @events_bp.route('/api/events', methods=['GET'])
 def get_events():
+    """Every event, soonest first. Dates come from the saved start_time, with their real year."""
     ensure_event_columns()
     conn = get_db_connection()
     try:
-        cursor = conn.cursor()
-        rows = cursor.execute('''
-            SELECT e.id, e.title as name, e.description, e.speaker, e.start_time, e.venue, e.capacity, e.club_id,
-                   COALESCE(c.name, 'Computer Science Society of the Philippines') as club,
-                   COALESCE(c.acronym, 'CLUB') as club_acronym,
-                   (SELECT COUNT(*) FROM attendance a WHERE a.event_id = e.id) as registered
-            FROM events e
-            LEFT JOIN clubs c ON e.club_id = c.id
-            ORDER BY e.id DESC
-        ''').fetchall()
-        
+        today = helpers.campus_now().date()
         events_list = []
-        for r in rows:
-            full_start = r["start_time"] or "Jan 15, 2027 1:00 PM"
-            parts = full_start.split()
-            month = parts[0] if len(parts) > 0 else "Jan"
-            day = parts[1].replace(',', '') if len(parts) > 1 else "15"
-            time_str = " ".join(parts[2:]) if len(parts) > 2 else "1:00 PM – 5:00 PM"
+        for e in helpers.fetch_events(conn):
+            dt = e["dt"]
+            if dt:
+                date_text, time_text = helpers.format_date(dt), helpers.format_time(dt)
+                month, day, iso, is_past = dt.strftime('%b'), str(dt.day), dt.strftime('%Y-%m-%d'), dt.date() < today
+            else:  # unreadable date text: show it as saved instead of guessing
+                raw = e["start_time"] or ""
+                parts = raw.split()
+                month = parts[0] if parts else ""
+                day = parts[1].replace(',', '') if len(parts) > 1 else ""
+                date_text, time_text, iso, is_past = raw, "", None, False
 
             events_list.append({
-                "id": r["id"],
-                "name": r["name"],
-                "club": r["club"],
-                "club_id": r["club_id"],
-                "club_acronym": r["club_acronym"],
-                "date": f"{month} {day}, 2027",
+                "id": e["id"],
+                "name": e["title"],
+                "club": e["club_name"] or "Unassigned",
+                "club_id": e["club_id"],
+                "club_acronym": e["club_acronym"] or "CLUB",
+                "date": date_text,
+                "iso_date": iso,
                 "day": day,
                 "month": month,
-                "time": time_str,
-                "venue": r["venue"] or "Auditorium A",
-                "capacity": r["capacity"] or 200,
-                "registered": r["registered"] or 0,
+                "time": time_text,
+                "venue": e["venue"] or "Auditorium A",
+                "capacity": e["capacity"],
+                "registered": e["attended"] or 0,   # check-ins so far (registrations aren't stored yet)
+                "is_past": is_past,
                 "badgeClass": "badge-blue"
             })
     finally:
         conn.close()
     return jsonify(events_list), 200
 
+
+@events_bp.route('/api/events/stats', methods=['GET'])
+def get_event_stats():
+    """Counts for the Events page cards, computed live from the database."""
+    conn = get_db_connection()
+    try:
+        return jsonify(helpers.summarize_events(helpers.fetch_events(conn))), 200
+    finally:
+        conn.close()
+
+
 @events_bp.route('/api/events/<int:event_id>', methods=['GET'])
 def get_single_event(event_id):
     conn = get_db_connection()
     try:
         r = conn.execute('''
-            SELECT e.id, e.title as name, e.description, e.speaker, e.start_time, e.venue, e.club_id,
+            SELECT e.id, e.title as name, e.description, e.speaker, e.start_time, e.venue, e.club_id, e.capacity,
                    COALESCE(c.name, 'Computer Science Society of the Philippines') as club,
                    COALESCE(c.acronym, 'CLUB') as club_acronym,
                    (SELECT COUNT(*) FROM attendance a WHERE a.event_id = e.id) as registered
@@ -97,7 +110,7 @@ def get_single_event(event_id):
             "club_acronym": r["club_acronym"],
             "date": r["start_time"],
             "venue": r["venue"] or "Auditorium A",
-            "capacity": 200,
+            "capacity": r["capacity"] or 200,
             "registered": r["registered"] or 0
         }
     finally:
@@ -134,7 +147,10 @@ def create_event():
     raw_date = data.get('date', '2026-11-30')
     time_str = data.get('time', '1:00 PM – 5:00 PM')
     venue = data.get('venue', 'Auditorium A')
-    capacity = data.get('capacity', 200)
+    try:
+        capacity = max(1, int(data.get('capacity', 200)))
+    except (TypeError, ValueError):
+        capacity = 200
 
     if not title:
         return jsonify({"error": "Event title is required"}), 400
@@ -164,9 +180,9 @@ def create_event():
         club_name = club['name'] if club else "Campus Club"
 
         cursor.execute('''
-            INSERT INTO events (title, description, speaker, start_time, venue, club_id)
-            VALUES (?, ?, ?, ?, ?, ?)
-        ''', (title, f"Organized by {club_name}", club_name, start_time_str, venue, club_id))
+            INSERT INTO events (title, description, speaker, start_time, venue, club_id, capacity)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', (title, f"Organized by {club_name}", club_name, start_time_str, venue, club_id, capacity))
         conn.commit()
         new_id = cursor.lastrowid
     except Exception as e:
@@ -175,6 +191,9 @@ def create_event():
         return jsonify({"error": str(e)}), 500
     finally:
         conn.close()
+
+    actor = current_user()
+    helpers.log_activity('event_created', f"Event created \u2014 {title}", club_id, actor['id'] if actor else None)
 
     return jsonify({
         "success": True,
@@ -221,7 +240,7 @@ def generate_qr():
 def record_attendance():
     data = request.get_json(silent=True) or {}
     door_event_id = data.get('event_id', 1)
-    raw_input = (data.get('student_id') or '').strip()
+    raw_input = (data.get('student_id') or data.get('pass_code') or data.get('code') or '').strip()
 
     if not raw_input:
         return jsonify({"error": "Student ID or QR pass is required."}), 400
@@ -285,6 +304,7 @@ def record_attendance():
                 "status": "scope_mismatch",
                 "scope_type": scope_type,
                 "error": error_msg,
+                "message": error_msg,
                 "pass_event": pass_title,
                 "pass_club": pass_club,
                 "current_event": door_title,
@@ -387,30 +407,19 @@ def export_attendance_csv(event_id):
 
 @events_bp.route('/api/events/past', methods=['GET'])
 def get_past_events():
+    """Events dated before today, newest first, with REAL check-in counts and seat capacity."""
     conn = get_db_connection()
     try:
-        rows = conn.execute('''
-            SELECT e.id, e.title as name, e.venue, e.start_time,
-                   COALESCE(c.name, 'Supreme Student Council') as club,
-                   (SELECT COUNT(*) FROM attendance a WHERE a.event_id = e.id) as attended
-            FROM events e
-            LEFT JOIN clubs c ON e.venue = c.name OR e.title LIKE '%' || c.name || '%'
-            ORDER BY e.id ASC
-        ''').fetchall()
-        
-        past_list = []
-        for r in rows:
-            registered = max(50, (r["attended"] or 40) + 15)
-            attended = r["attended"] or 45
-            date_str = r["start_time"].split('–')[0].strip() if r["start_time"] else "Oct 15, 2026"
-            past_list.append({
-                "id": r["id"],
-                "name": r["name"],
-                "club": r["club"] or "Supreme Student Council",
-                "date": date_str,
-                "registered": registered,
-                "attended": attended
-            })
+        held, _, _ = helpers.split_events(helpers.fetch_events(conn))
+        past_list = [{
+            "id": e["id"],
+            "name": e["title"],
+            "club": e["club_name"] or "Unassigned",
+            "date": helpers.format_date(e["dt"]),
+            "iso_date": e["dt"].strftime('%Y-%m-%d'),
+            "capacity": e["capacity"],
+            "attended": e["attended"],
+        } for e in reversed(held)]
     finally:
         conn.close()
     return jsonify(past_list), 200

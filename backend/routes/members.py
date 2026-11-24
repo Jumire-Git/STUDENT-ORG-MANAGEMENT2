@@ -3,12 +3,17 @@ import secrets
 from flask import Blueprint, jsonify, request, g
 from werkzeug.security import generate_password_hash
 from database import get_db_connection
+import helpers
 from permissions import (CLUB_ROLES, current_user, club_permissions,
                          require_club_manager)
 
 members_bp = Blueprint('members', __name__)
 
 YEAR_LEVELS = {'1st Year', '2nd Year', '3rd Year', '4th Year'}
+
+
+class AlreadyInClub(Exception):
+    """One club per person: raised when the student already belongs to another club."""
 
 
 def err(message, status):
@@ -94,6 +99,10 @@ def add_member(club_id):
                           student_id, year_level, course))
                     user_id = cur.lastrowid
 
+                other = helpers.other_active_club(conn, user_id, club_id)
+                if other:
+                    raise AlreadyInClub(other)
+
                 conn.execute('INSERT INTO club_members (club_id, user_id, role_in_club) VALUES (?, ?, ?)',
                              (club_id, user_id, role_in_club))
                 
@@ -101,9 +110,13 @@ def add_member(club_id):
                 if role_in_club == 'President':
                     conn.execute("UPDATE users SET role = 'officer' WHERE id = ?", (user_id,))
 
+        except AlreadyInClub as e:
+            return err(f'That student already belongs to {e}. A student can only be in one club at a time.', 409)
         except sqlite3.IntegrityError:
             return err('That student is already a member of this club.', 409)
 
+        club = conn.execute('SELECT name, acronym FROM clubs WHERE id = ?', (club_id,)).fetchone()
+        helpers.log_activity('member_joined', f"{name} joined {club['acronym'] or club['name']}", club_id, g.user['id'])
         return jsonify({"message": "Member added successfully!", "user_id": user_id}), 201
     except Exception as e:
         print("ERROR adding member:", e)
@@ -210,8 +223,15 @@ def join_club(club_id):
     conn = get_db_connection()
     try:
         # Check if club exists
-        if not conn.execute('SELECT 1 FROM clubs WHERE id = ?', (club_id,)).fetchone():
+        club = conn.execute('SELECT name, acronym FROM clubs WHERE id = ?', (club_id,)).fetchone()
+        if not club:
             return err('Club not found.', 404)
+        club_label = club['acronym'] or club['name']
+
+        # One club per person (approved or pending membership elsewhere blocks a new request)
+        other = helpers.other_active_club(conn, user['id'], club_id)
+        if other:
+            return err(f'You already belong to {other}. A student can only be in one club at a time.', 409)
 
         # Check existing membership or request
         existing = conn.execute(
@@ -231,6 +251,7 @@ def join_club(club_id):
                     WHERE club_id = ? AND user_id = ?
                 ''', (club_id, user['id']))
                 conn.commit()
+                helpers.log_activity('join_request', f"{user['name']} requested to join {club_label}", club_id, user['id'])
                 return jsonify({"status": "success", "message": "Membership re-application submitted!"}), 201
 
         # Insert new pending membership request
@@ -239,8 +260,11 @@ def join_club(club_id):
             VALUES (?, ?, 'Member', 'Pending')
         ''', (club_id, user['id']))
         conn.commit()
+        helpers.log_activity('join_request', f"{user['name']} requested to join {club_label}", club_id, user['id'])
 
         return jsonify({"status": "success", "message": "Join request submitted! Please wait for officer approval."}), 201
+    except sqlite3.IntegrityError:
+        return err('You already belong to a club. A student can only be in one club at a time.', 409)
     except Exception as e:
         print("ERROR joining club:", e)
         return err('Server error while submitting join request.', 500)
@@ -268,12 +292,24 @@ def update_membership_status(club_id, user_id):
         if not existing:
             return err('Membership record not found.', 404)
 
+        if new_status == 'Approved':
+            other = helpers.other_active_club(conn, user_id, club_id)
+            if other:
+                return err(f'That student already belongs to {other}. A student can only be in one club at a time.', 409)
+
         conn.execute('''
             UPDATE club_members SET status = ? WHERE club_id = ? AND user_id = ?
         ''', (new_status, club_id, user_id))
         conn.commit()
 
+        if new_status == 'Approved':
+            who = conn.execute('SELECT name FROM users WHERE id = ?', (user_id,)).fetchone()
+            club = conn.execute('SELECT name, acronym FROM clubs WHERE id = ?', (club_id,)).fetchone()
+            helpers.log_activity('member_joined', f"{who['name']} joined {club['acronym'] or club['name']}", club_id, g.user['id'])
+
         return jsonify({"status": "success", "message": f"Membership request has been {new_status.lower()}."}), 200
+    except sqlite3.IntegrityError:
+        return err('That student already belongs to another club.', 409)
     except Exception as e:
         print("ERROR updating membership status:", e)
         return err('Server error.', 500)

@@ -32,7 +32,11 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             description TEXT,
-            contact_email TEXT
+            contact_email TEXT,
+            acronym TEXT,
+            category TEXT DEFAULT 'Technical',
+            logo TEXT,
+            status TEXT DEFAULT 'Active'
         )
     ''')
 
@@ -118,6 +122,47 @@ def init_db():
             FOREIGN KEY (user_id) REFERENCES users (id)
         )
     ''')
+
+    # 9. Activity log: one row per notable action (feeds the dashboard's Recent Activity)
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS activity_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL,
+            message TEXT NOT NULL,
+            club_id INTEGER,
+            actor_id INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (club_id) REFERENCES clubs (id),
+            FOREIGN KEY (actor_id) REFERENCES users (id)
+        )
+    ''')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_activity_recent ON activity_log (created_at DESC, id DESC)')
+
+    # Older database.db files: add any column the code now expects (no-op if it already exists)
+    for table, col, col_type in [
+        ('clubs', 'acronym', 'TEXT'),
+        ('clubs', 'category', "TEXT DEFAULT 'Technical'"),
+        ('clubs', 'logo', 'TEXT'),
+        ('clubs', 'status', "TEXT DEFAULT 'Active'"),
+        ('events', 'club_id', 'INTEGER DEFAULT 1'),
+        ('events', 'capacity', 'INTEGER DEFAULT 200'),
+    ]:
+        try:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}")
+        except sqlite3.OperationalError:
+            pass
+
+    # One club per person: a user may have only ONE active (Approved or Pending) membership.
+    # Rejected requests don't count, so a rejected student can apply elsewhere.
+    try:
+        cursor.execute('''
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_club
+            ON club_members (user_id) WHERE status IN ('Pending', 'Approved')
+        ''')
+    except sqlite3.IntegrityError:
+        print("WARNING: some users are already in more than one club, so the one-club rule "
+              "could not be enforced in the database. Run seed.py on a fresh database.db, "
+              "or remove the duplicate memberships.")
 
     conn.commit()
     conn.close()

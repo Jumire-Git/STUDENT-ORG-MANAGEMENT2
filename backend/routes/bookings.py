@@ -2,11 +2,31 @@ from flask import Blueprint, jsonify, request
 from database import get_db_connection
 from mail import send_booking_status_email
 from mail import verify_action_token
-from permissions import current_user  
+from permissions import current_user
+import helpers
 
 
 
 bookings_bp = Blueprint('bookings', __name__)
+
+
+def _log_booking_decision(conn, booking_id, status, actor_id=None):
+    """Add 'Booking approved/denied \u2014 <venue>' to the activity feed (never breaks the real action)."""
+    try:
+        info = conn.execute('''
+            SELECT b.user_id, v.name AS venue
+            FROM bookings b LEFT JOIN venues v ON v.id = b.venue_id
+            WHERE b.id = ?
+        ''', (booking_id,)).fetchone()
+        if not info or status not in ('Approved', 'Rejected', 'Denied'):
+            return
+        club = helpers.active_membership(conn, info['user_id'])
+        approved = status == 'Approved'
+        helpers.log_activity('booking_approved' if approved else 'booking_rejected',
+                             f"Booking {'approved' if approved else 'denied'} \u2014 {info['venue'] or 'facility'}",
+                             club['club_id'] if club else None, actor_id)
+    except Exception as e:
+        print('Activity log warning:', e)
 
 @bookings_bp.route('/api/venues', methods=['GET'])
 def get_venues():
@@ -171,6 +191,10 @@ def create_booking():
                 purpose=purpose
             )
 
+        club = helpers.active_membership(conn, user_id)
+        helpers.log_activity('booking_requested', f"Booking requested \u2014 {venue_name}",
+                             club['club_id'] if club else None, user_id)
+
     except Exception as e:
         conn.rollback()
         return jsonify({"error": str(e)}), 500
@@ -211,6 +235,7 @@ def update_booking_status(booking_id):
 
         conn.execute('UPDATE bookings SET status = ? WHERE id = ?', (new_status, booking_id))
         conn.commit()
+        _log_booking_decision(conn, booking_id, new_status, user['id'])
 
         if booking_info:
             try:
@@ -261,6 +286,7 @@ def email_action():
 
         conn.execute('UPDATE bookings SET status = ? WHERE id = ?', (new_status, booking_id))
         conn.commit()
+        _log_booking_decision(conn, booking_id, new_status)
     except Exception as e:
         return f"<h3>Database error: {e}</h3>", 500
     finally:
@@ -293,22 +319,36 @@ def email_action():
 @bookings_bp.route('/api/holidays', methods=['GET'])
 def get_holidays():
     holidays = {
-        # 2026 Nov-Dec
+        # 2026 Official Philippine Holidays
+        "2026-01-01": {"name": "New Year's Day", "type": "Regular Holiday"},
+        "2026-02-17": {"name": "Chinese New Year", "type": "Special Non-Working Holiday"},
+        "2026-02-25": {"name": "EDSA People Power Revolution Anniversary", "type": "Special Non-Working Holiday"},
+        "2026-04-02": {"name": "Maundy Thursday", "type": "Regular Holiday"},
+        "2026-04-03": {"name": "Good Friday", "type": "Regular Holiday"},
+        "2026-04-04": {"name": "Black Saturday", "type": "Special Non-Working Holiday"},
+        "2026-04-09": {"name": "Araw ng Kagitingan (Day of Valor)", "type": "Regular Holiday"},
+        "2026-05-01": {"name": "Labor Day", "type": "Regular Holiday"},
+        "2026-06-12": {"name": "Independence Day", "type": "Regular Holiday"},
+        "2026-08-21": {"name": "Ninoy Aquino Day", "type": "Special Non-Working Holiday"},
+        "2026-08-31": {"name": "National Heroes Day", "type": "Regular Holiday"},
         "2026-11-01": {"name": "All Saints' Day", "type": "Special Non-Working Holiday"},
         "2026-11-30": {"name": "Bonifacio Day", "type": "Regular Holiday"},
         "2026-12-08": {"name": "Feast of the Immaculate Conception", "type": "Special Non-Working Holiday"},
         "2026-12-25": {"name": "Christmas Day", "type": "Regular Holiday"},
         "2026-12-30": {"name": "Rizal Day", "type": "Regular Holiday"},
         "2026-12-31": {"name": "Last Day of the Year", "type": "Special Non-Working Holiday"},
-        
-        # 2027 Philippine Holidays
+
+        # 2027 Official Philippine Holidays
         "2027-01-01": {"name": "New Year's Day", "type": "Regular Holiday"},
+        "2027-02-06": {"name": "Chinese New Year", "type": "Special Non-Working Holiday"},
         "2027-02-25": {"name": "EDSA People Power Revolution Anniversary", "type": "Special Non-Working Holiday"},
         "2027-03-25": {"name": "Maundy Thursday", "type": "Regular Holiday"},
         "2027-03-26": {"name": "Good Friday", "type": "Regular Holiday"},
+        "2027-03-27": {"name": "Black Saturday", "type": "Special Non-Working Holiday"},
         "2027-04-09": {"name": "Araw ng Kagitingan (Day of Valor)", "type": "Regular Holiday"},
         "2027-05-01": {"name": "Labor Day", "type": "Regular Holiday"},
         "2027-06-12": {"name": "Independence Day", "type": "Regular Holiday"},
+        "2027-08-21": {"name": "Ninoy Aquino Day", "type": "Special Non-Working Holiday"},
         "2027-08-30": {"name": "National Heroes Day", "type": "Regular Holiday"},
         "2027-11-01": {"name": "All Saints' Day", "type": "Special Non-Working Holiday"},
         "2027-11-30": {"name": "Bonifacio Day", "type": "Regular Holiday"},

@@ -512,12 +512,35 @@ window.openBookingInfo = function(bookingId) {
   }
 };
 
+/**
+ * Load Clubs Dynamically into Booking Dropdown
+ */
+async function loadClubsIntoBookingDropdown() {
+  const selectEl = document.getElementById('select-booking-club');
+  if (!selectEl) return;
+
+  try {
+    const res = await fetch('http://localhost:5000/api/clubs');
+    if (res.ok) {
+      const clubs = await res.json();
+      clubs.sort((a, b) => a.name.localeCompare(b.name));
+      selectEl.innerHTML = clubs.map(c => 
+        `<option value="${c.name}">${c.name}</option>`
+      ).join('');
+    }
+  } catch (err) {
+    console.error('Failed to load clubs for booking dropdown:', err);
+  }
+}
+window.loadClubsIntoBookingDropdown = loadClubsIntoBookingDropdown;
+
 /* ── Init ────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', async () => {
   enforceRoleAccess();
   await loadHolidays();
   loadVenues();
   setupCalendarNavigation();
+  loadClubsIntoBookingDropdown();
   
   const venueFilterSelect = document.getElementById('cal-venue-filter');
   if (venueFilterSelect) {

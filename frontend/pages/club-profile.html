@@ -80,8 +80,6 @@
       <a href="booking.html" class="nav-item"><i data-lucide="calendar-check"></i> Facility Booking</a>
       <a href="events.html" class="nav-item"><i data-lucide="ticket"></i> Events</a>
       <a href="scanner.html" class="nav-item"><i data-lucide="scan-line"></i> QR Scanner</a>
-      <div class="nav-section-label">System</div>
-      <a href="#" class="nav-item"><i data-lucide="settings"></i> Settings</a>
     </nav>
     <div class="sidebar-footer">
       <div class="user-card" title="Click to switch roles or log out">
@@ -411,6 +409,25 @@
       <button type="button" class="icon-btn" onclick="closeModal('modal-edit-club')"><i data-lucide="x"></i></button>
     </div>
     <div class="modal-body">
+      <!-- Club Profile Picture Upload -->
+      <div class="form-group" style="margin-bottom:var(--space-4);">
+        <label class="form-label">Club Profile Picture</label>
+        <div style="display:flex;align-items:center;gap:var(--space-4);padding:var(--space-3);background:var(--color-surface-2);border:1px dashed var(--color-border);border-radius:var(--radius-lg);">
+          <div id="edit-club-logo-preview" style="width:68px;height:68px;border-radius:var(--radius-md);background:var(--color-surface);border:1px solid var(--color-border);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:var(--color-accent);overflow:hidden;flex-shrink:0;">
+            <!-- Dynamic Image or Initials -->
+          </div>
+          <div style="flex:1;">
+            <input type="file" id="input-club-photo" accept="image/png,image/jpeg,image/webp,image/jpg" style="display:none;" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('input-club-photo').click();">
+              <i data-lucide="upload"></i> Upload Image
+            </button>
+            <div style="font-size:11px;color:var(--color-text-muted);margin-top:4px;">
+              Upload JPEG, PNG, or WebP. Saves directly to the club profile and database.
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="form-group">
         <label class="form-label" for="edit-club-name">Club Name</label>
         <input class="form-control" id="edit-club-name" type="text" />
@@ -754,7 +771,17 @@ async function loadClubProfile() {
 
       // 3. Update Logo Box
       const logoEl = document.querySelector('.profile-logo');
-      if (logoEl) logoEl.textContent = club.logo || (club.name || 'CO').substring(0,2).toUpperCase();
+      if (logoEl) {
+        const initials = (club.acronym || club.name || 'CO').substring(0, 2).toUpperCase();
+        if (club.logo && (club.logo.includes('.') || club.logo.startsWith('data:'))) {
+          const imgSrc = club.logo.startsWith('data:') ? club.logo : `http://localhost:5000/api/clubs/logo/${encodeURIComponent(club.logo)}?t=${Date.now()}`;
+          logoEl.style.padding = '0';
+          logoEl.style.overflow = 'hidden';
+          logoEl.innerHTML = `<img src="${imgSrc}" alt="${escapeHtml(club.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" onerror="this.parentElement.textContent='${escapeHtml(initials)}';" />`;
+        } else {
+          logoEl.textContent = club.logo || initials;
+        }
+      }
 
       // 4. Update Breadcrumb Path Live (e.g. Directory > CSSG)
       const breadcrumbSpan = document.querySelector('.breadcrumb span');
@@ -817,14 +844,48 @@ async function loadPermissions() {
 }
 
 /* ── Edit Club Modal Handlers ────────────────────────────────── */
+let selectedLogoFile = null;
+
 function openEditClub() {
+  selectedLogoFile = null;
   byId('edit-club-name').value = currentClubData.name || '';
   byId('edit-club-acronym').value = currentClubData.acronym || '';
   byId('edit-club-cat').value = currentClubData.category || 'Technical';
   byId('edit-club-logo').value = currentClubData.logo || '';
   byId('edit-club-desc').value = currentClubData.description || '';
   byId('edit-club-error').style.display = 'none';
+
+  const prevEl = byId('edit-club-logo-preview');
+  const initials = (currentClubData.acronym || currentClubData.name || 'CO').substring(0, 2).toUpperCase();
+  if (prevEl) {
+    if (currentClubData.logo && (currentClubData.logo.includes('.') || currentClubData.logo.startsWith('data:'))) {
+      const src = currentClubData.logo.startsWith('data:') ? currentClubData.logo : `http://localhost:5000/api/clubs/logo/${encodeURIComponent(currentClubData.logo)}?t=${Date.now()}`;
+      prevEl.innerHTML = `<img src="${src}" alt="Club Logo" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" onerror="this.parentElement.textContent='${escapeHtml(initials)}';" />`;
+    } else {
+      prevEl.textContent = currentClubData.logo || initials;
+    }
+  }
+
+  const photoInput = byId('input-club-photo');
+  if (photoInput) {
+    photoInput.value = '';
+    photoInput.onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        selectedLogoFile = file;
+        const reader = new FileReader();
+        reader.onload = (re) => {
+          if (prevEl) {
+            prevEl.innerHTML = `<img src="${re.target.result}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" />`;
+          }
+        };
+        reader.readAsDataURL(file);
+      }
+    };
+  }
+
   openModal('modal-edit-club');
+  if (window.lucide) lucide.createIcons();
 }
 
 async function submitEditClub() {
@@ -844,6 +905,25 @@ async function submitEditClub() {
   }
 
   try {
+    if (selectedLogoFile) {
+      const formData = new FormData();
+      formData.append('logo', selectedLogoFile);
+      const uploadRes = await fetch(`http://localhost:5000/api/clubs/${clubId}/logo`, {
+        method: 'POST',
+        headers: withAuth(),
+        body: formData
+      });
+      const upData = await uploadRes.json().catch(() => ({}));
+      if (!uploadRes.ok) {
+        const errBox = byId('edit-club-error');
+        errBox.textContent = upData.error || upData.message || 'Failed to upload club picture.';
+        errBox.style.display = 'block';
+        return;
+      }
+      if (upData.logo) payload.logo = upData.logo;
+      selectedLogoFile = null;
+    }
+
     const res = await fetch(`http://localhost:5000/api/clubs/${clubId}`, {
       method: 'PATCH',
       headers: withAuth({ 'Content-Type': 'application/json' }),

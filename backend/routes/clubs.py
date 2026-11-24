@@ -1,9 +1,78 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_from_directory
 import sqlite3
+import os
+import shutil
 from database import get_db_connection
 from permissions import current_user, club_permissions
+import helpers
 
 clubs_bp = Blueprint('clubs', __name__)
+
+ORGS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'ORGS'))
+FRONTEND_ORGS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'frontend', 'assets', 'orgs'))
+
+@clubs_bp.route('/api/clubs/logo/<path:filename>', methods=['GET'])
+def get_club_logo(filename):
+    """Serves club logo image from the ORGS directory."""
+    if os.path.exists(os.path.join(ORGS_DIR, filename)):
+        return send_from_directory(ORGS_DIR, filename)
+    if os.path.exists(os.path.join(FRONTEND_ORGS_DIR, filename)):
+        return send_from_directory(FRONTEND_ORGS_DIR, filename)
+    return jsonify({"error": "Logo not found"}), 404
+
+@clubs_bp.route('/api/clubs/<int:club_id>/logo', methods=['POST'])
+def upload_club_logo(club_id):
+    """Allows Admin or Club Officer to upload a club logo picture directly from the modal."""
+    ensure_club_columns()
+    user = current_user()
+    if not user:
+        return jsonify({"message": "Please log in first."}), 401
+
+    perms = club_permissions(user, club_id)
+    if not perms['can_manage'] and user['role'] != 'admin':
+        return jsonify({"message": "You don't have permission to edit this club."}), 403
+
+    file = request.files.get('logo') or request.files.get('image')
+    if not file or not file.filename:
+        return jsonify({"error": "No image file provided."}), 400
+
+    conn = get_db_connection()
+    try:
+        club = conn.execute('SELECT acronym, name FROM clubs WHERE id = ?', (club_id,)).fetchone()
+        if not club:
+            return jsonify({"error": "Club not found."}), 404
+
+        acronym = (club['acronym'] or f"CLUB{club_id}").strip().replace('/', '-').replace(' ', '_')
+        ext = os.path.splitext(file.filename)[1].lower()
+        if not ext or ext not in ('.jpeg', '.jpg', '.png', '.webp', '.gif'):
+            ext = '.jpeg'
+
+        filename = f"{acronym}{ext}"
+
+        os.makedirs(ORGS_DIR, exist_ok=True)
+        os.makedirs(FRONTEND_ORGS_DIR, exist_ok=True)
+
+        target_path_orgs = os.path.join(ORGS_DIR, filename)
+        file.save(target_path_orgs)
+
+        try:
+            shutil.copyfile(target_path_orgs, os.path.join(FRONTEND_ORGS_DIR, filename))
+        except Exception:
+            pass
+
+        conn.execute('UPDATE clubs SET logo = ? WHERE id = ?', (filename, club_id))
+        conn.commit()
+
+        helpers.log_activity('club_updated', f"Profile picture updated for {club['name']}", club_id, user['id'])
+
+        return jsonify({
+            "status": "success",
+            "message": "Club profile picture uploaded and saved successfully!",
+            "logo": filename,
+            "url": f"/api/clubs/logo/{filename}"
+        }), 200
+    finally:
+        conn.close()
 
 def ensure_club_columns():
     """Self-healing: ensures clubs table has acronym, category, logo, and status columns."""
@@ -53,10 +122,10 @@ def get_clubs():
             president_subquery = "'Unassigned'"
 
         clubs = conn.execute(f'''
-            SELECT c.id, c.name, c.description, c.contact_email, c.status, c.category, c.logo,
+            SELECT c.id, c.name, c.acronym, c.description, c.contact_email, c.status, c.category, c.logo,
                    {president_subquery} AS president_name,
-                   (SELECT COUNT(*) FROM club_members cm WHERE cm.club_id = c.id) AS members_count,
-                   (SELECT COUNT(*) FROM events e WHERE e.venue = c.name OR e.title LIKE '%' || c.name || '%' OR e.description LIKE '%' || c.name || '%') AS events_count
+                   (SELECT COUNT(*) FROM club_members cm WHERE cm.club_id = c.id AND cm.status = 'Approved') AS members_count,
+                   (SELECT COUNT(*) FROM events e WHERE e.club_id = c.id) AS events_count
             FROM clubs c
         ''').fetchall()
 
@@ -64,6 +133,7 @@ def get_clubs():
             {
                 "id": c["id"],
                 "name": c["name"],
+                "acronym": c["acronym"] or c["name"][:4].upper(),
                 "description": c["description"],
                 "email": c["contact_email"],
                 "category": c["category"] or "Technical",
@@ -114,6 +184,8 @@ def create_club():
     if president_name:
         pres_user = cursor.execute('SELECT id FROM users WHERE LOWER(name) = ? OR LOWER(email) = ?', 
                                    (president_name.lower(), president_name.lower())).fetchone()
+        if pres_user and helpers.other_active_club(conn, pres_user['id'], club_id):
+            pres_user = None  # already belongs to another club: create the club without a president
         if pres_user:
             cursor.execute('INSERT INTO club_members (club_id, user_id, role_in_club, status) VALUES (?, ?, ?, ?)',
                            (club_id, pres_user['id'], 'President', 'Approved'))
@@ -121,6 +193,7 @@ def create_club():
 
     conn.commit()
     conn.close()
+    helpers.log_activity('club_created', f"New club registered \u2014 {name}", club_id, user['id'])
 
     return jsonify({"status": "success", "message": "Club created successfully!", "id": club_id}), 201
 
@@ -266,6 +339,7 @@ def create_club_announcement(club_id):
     finally:
         conn.close()
 
+    helpers.log_activity('announcement', f"Announcement posted \u2014 {title}", club_id, user['id'])
     return jsonify({"status": "success", "message": "Announcement posted successfully!", "id": ann_id}), 201
 
 

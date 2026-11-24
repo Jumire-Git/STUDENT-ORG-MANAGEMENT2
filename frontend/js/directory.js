@@ -68,6 +68,18 @@ function updateGridCountBadge(count) {
   });
 }
 
+/* ── Club Logo Helper ────────────────────────────────────────── */
+function getClubLogoHTML(c, sizeClass = '', inlineStyle = '') {
+  const initials = (c.acronym || c.name || 'CO').substring(0, 2).toUpperCase();
+  if (c.logo && (c.logo.includes('.') || c.logo.startsWith('data:'))) {
+    const src = c.logo.startsWith('data:') ? c.logo : `http://localhost:5000/api/clubs/logo/${encodeURIComponent(c.logo)}`;
+    return `<div class="club-logo ${sizeClass}" style="padding:0;overflow:hidden;${inlineStyle}">
+      <img src="${src}" alt="${c.name}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" onerror="this.style.display='none';this.parentElement.textContent='${initials}';" />
+    </div>`;
+  }
+  return `<div class="club-logo ${sizeClass}" style="${inlineStyle}">${c.logo || initials}</div>`;
+}
+
 /* ── Render Club Grid ────────────────────────────────────────── */
 function renderGrid(data) {
   const container = document.getElementById('club-grid');
@@ -88,7 +100,7 @@ function renderGrid(data) {
     return `
       <a href="club-profile.html?id=${c.id}" class="club-card" style="text-decoration:none;">
         <div class="club-card-head">
-          <div class="club-logo">${(c.name || 'CO').substring(0,2).toUpperCase()}</div>
+          ${getClubLogoHTML(c)}
           <div class="club-meta">
             <div class="club-name">${c.name}</div>
             <div class="club-type">${c.contact_email || 'Organization'}</div>
@@ -124,7 +136,7 @@ function renderTable(data) {
     <tr onclick="window.location.href='club-profile.html?id=${c.id}'" style="cursor: pointer;" title="Click to view club profile">
       <td>
         <div style="display:flex;align-items:center;gap:var(--space-3);">
-          <div class="club-logo" style="width:32px;height:32px;font-size:12px;">${(c.name || 'CO').substring(0,2).toUpperCase()}</div>
+          ${getClubLogoHTML(c, '', 'width:32px;height:32px;font-size:12px;flex-shrink:0;')}
           <div>
             <div style="font-weight:500;">${c.name}</div>
             <div style="font-size:11px;color:var(--color-text-muted);">${c.contact_email || ''}</div>

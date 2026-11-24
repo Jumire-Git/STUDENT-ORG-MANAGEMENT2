@@ -3,8 +3,23 @@
  */
 
 let cachedEvents = [];
+let cachedHolidays = {};
 let activeQREvent = null;
-let currentCalendarDate = new Date(2027, 10, 1); // Default January 2027
+let currentCalendarDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1); // opens on the current month
+
+/**
+ * Fetch Holidays from Flask backend API
+ */
+async function loadHolidays() {
+  try {
+    const res = await fetch('http://localhost:5000/api/holidays');
+    if (res.ok) {
+      cachedHolidays = await res.json();
+    }
+  } catch (err) {
+    console.warn('Could not load holidays for events calendar:', err);
+  }
+}
 
 
 
@@ -21,7 +36,7 @@ async function loadEvents() {
     });
     if (res.ok) {
       cachedEvents = await res.json();
-      renderUpcoming(cachedEvents);
+      renderUpcoming(cachedEvents.filter(e => !e.is_past));
       renderCalendar(cachedEvents);
       setupCalendarNavigation();
       return;
@@ -32,7 +47,7 @@ async function loadEvents() {
 
   if (window.AppState) {
     cachedEvents = AppState.getEvents();
-    renderUpcoming(cachedEvents);
+    renderUpcoming(cachedEvents.filter(e => !e.is_past));
     renderCalendar(cachedEvents);
     setupCalendarNavigation();
   }
@@ -42,6 +57,8 @@ async function loadEvents() {
 function renderUpcoming(data) {
   const container = document.getElementById('events-upcoming');
   if (!container) return;
+  const tabBadge = document.getElementById('tab-upcoming-badge');
+  if (tabBadge) tabBadge.textContent = (data || []).length;
 
   if (!data || data.length === 0) {
     container.innerHTML = `
@@ -54,8 +71,6 @@ function renderUpcoming(data) {
     return;
   }
 
-  const totalUpcomingEl = document.getElementById('stat-upcoming-count');
-  if (totalUpcomingEl) totalUpcomingEl.textContent = data.length;
   const tabBadgeEl = document.getElementById('tab-upcoming-badge');
   if (tabBadgeEl) tabBadgeEl.textContent = data.length;
 
@@ -88,7 +103,7 @@ function renderUpcoming(data) {
           <div class="event-meta">
             <span style="display:flex;align-items:center;gap:4px;"><i data-lucide="clock"></i> ${e.time}</span>
             <span style="display:flex;align-items:center;gap:4px;"><i data-lucide="map-pin"></i> ${e.venue}</span>
-            <span style="display:flex;align-items:center;gap:4px;"><i data-lucide="users"></i> ${e.registered || 0} registered</span>
+            <span style="display:flex;align-items:center;gap:4px;"><i data-lucide="users"></i> ${e.registered || 0} checked in</span>
             <span class="badge ${e.badgeClass || 'badge-blue'}">${e.club}</span>
           </div>
           <div style="margin-top:var(--space-3);display:flex;align-items:center;gap:var(--space-3);">
@@ -106,14 +121,16 @@ function renderUpcoming(data) {
   if (window.lucide) lucide.createIcons();
 }
 
-/* ── Dynamic Calendar View & Clickable Event Dots ────────────── */
+/* ── Dynamic Calendar View with Holidays, Booked Events, and Vacancy ── */
 function renderCalendar(events) {
-  const calGrid = document.querySelector('#tab-calendar .cal-grid');
-  const calLabel = document.querySelector('#tab-calendar .card-header span');
+  const calGrid = document.querySelector('#tab-calendar .cal-grid') || document.getElementById('events-cal-grid');
+  const calLabel = document.getElementById('cal-month-label') || document.querySelector('#tab-calendar .card-header span');
   if (!calGrid) return;
 
   const year = currentCalendarDate.getFullYear();
   const month = currentCalendarDate.getMonth();
+  const today = new Date();
+  const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
 
   const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   if (calLabel) {
@@ -136,32 +153,63 @@ function renderCalendar(events) {
 
   let daysHTML = headersHTML;
 
+  // Previous month overflow days
   for (let i = firstDayIndex - 1; i >= 0; i--) {
     const dayNum = prevMonthDays - i;
     daysHTML += `<div class="cal-day other-month"><div class="cal-day-num">${dayNum}</div></div>`;
   }
 
+  // Current month days
   for (let day = 1; day <= totalDays; day++) {
     const currDateObj = new Date(year, month, day);
     const monthShort = currDateObj.toLocaleString('en-US', { month: 'short' });
-    
-    const matchingEvents = events.filter(e => {
-      return e.date.includes(`${monthShort} ${day},`) || e.date === `${monthShort} ${day}, ${year}`;
+    const isToday = isCurrentMonth && today.getDate() === day;
+
+    const dd = String(day).padStart(2, '0');
+    const mm = String(month + 1).padStart(2, '0');
+    const dateKey = `${year}-${mm}-${dd}`;
+
+    const holiday = cachedHolidays[dateKey];
+    const matchingEvents = (events || []).filter(e => {
+      return e.date === `${monthShort} ${day}, ${year}` || (e.iso_date && e.iso_date === dateKey);
     });
 
-    let eventsHTML = '';
-    matchingEvents.forEach(e => {
-      eventsHTML += `<div class="cal-event-dot blue" onclick="openEventInfo(${e.id})" title="Click to view info">${e.name}</div>`;
-    });
+    let statusClass = 'status-available';
+    let badgeHTML = '<span class="cal-status-badge available">Available</span>';
+    let itemsHTML = '';
+
+    if (holiday) {
+      statusClass = 'status-holiday';
+      badgeHTML = `<span class="cal-status-badge holiday" title="${holiday.type}">Holiday</span>`;
+      itemsHTML += `<span class="cal-event-pill holiday" title="${holiday.type}: ${holiday.name}">${holiday.name}</span>`;
+      
+      // If there is also an event booked on a holiday:
+      if (matchingEvents.length > 0) {
+        statusClass = 'status-booked';
+        matchingEvents.forEach(e => {
+          itemsHTML += `<span class="cal-event-pill booked" onclick="openEventInfo(${e.id})" style="cursor:pointer;" title="View Event · ${e.time || ''}">${e.name}</span>`;
+        });
+      }
+    } else if (matchingEvents.length > 0) {
+      statusClass = 'status-booked';
+      badgeHTML = '<span class="cal-status-badge booked">Booked</span>';
+      matchingEvents.forEach(e => {
+        itemsHTML += `<span class="cal-event-pill booked" onclick="openEventInfo(${e.id})" style="cursor:pointer;" title="View Event · ${e.time || ''}">${e.name}</span>`;
+      });
+    }
 
     daysHTML += `
-      <div class="cal-day">
-        <div class="cal-day-num">${day}</div>
-        ${eventsHTML}
+      <div class="cal-day ${statusClass} ${isToday ? 'today' : ''}">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <span class="cal-day-num">${day}</span>
+          ${badgeHTML}
+        </div>
+        ${itemsHTML}
       </div>
     `;
   }
 
+  // Next month overflow days
   const totalCellsSoFar = firstDayIndex + totalDays;
   const remainingCells = totalCellsSoFar % 7 === 0 ? 0 : 7 - (totalCellsSoFar % 7);
   for (let day = 1; day <= remainingCells; day++) {
@@ -176,10 +224,9 @@ function renderCalendar(events) {
  * Setup Calendar Navigation Buttons
  */
 function setupCalendarNavigation() {
-  const cardHeader = document.querySelector('#tab-calendar .card-header div');
-  if (!cardHeader) return;
-  const prevBtn = cardHeader.querySelector('button:first-child');
-  const nextBtn = cardHeader.querySelector('button:last-child');
+  const prevBtn = document.getElementById('cal-prev') || document.querySelector('#tab-calendar button:first-child');
+  const nextBtn = document.getElementById('cal-next');
+  const todayBtn = document.getElementById('cal-today');
 
   if (prevBtn) {
     prevBtn.onclick = () => {
@@ -191,6 +238,13 @@ function setupCalendarNavigation() {
   if (nextBtn) {
     nextBtn.onclick = () => {
       currentCalendarDate.setMonth(currentCalendarDate.getMonth() + 1);
+      renderCalendar(cachedEvents);
+    };
+  }
+
+  if (todayBtn) {
+    todayBtn.onclick = () => {
+      currentCalendarDate = new Date();
       renderCalendar(cachedEvents);
     };
   }
@@ -223,32 +277,6 @@ window.openEventInfo = function(eventId) {
 };
 
 
-
-function renderPastEventsTable(data) {
-  const tbody = document.getElementById('past-events-body');
-  if (!tbody) return;
-
-  tbody.innerHTML = data.map((e) => {
-    const rate = Math.round(((e.attended || 0) / (e.registered || 1)) * 100);
-    const badgeClass = rate >= 85 ? 'badge-green' : rate >= 65 ? 'badge-amber' : 'badge-red';
-    return `
-      <tr>
-        <td><div style="font-weight:500;">${e.name}</div></td>
-        <td>${e.club}</td>
-        <td>${e.date}</td>
-        <td>${e.registered}</td>
-        <td>${e.attended}</td>
-        <td><span class="badge ${badgeClass}">${rate}%</span></td>
-        <td>
-          <button type="button" class="btn btn-sm btn-secondary" onclick="exportEventCSV('${e.name}', ${e.attended}, '${e.date}')">
-            <i data-lucide="download"></i> CSV
-          </button>
-        </td>
-      </tr>
-    `;
-  }).join('');
-  if (window.lucide) lucide.createIcons();
-}
 
 /* ── Open QR Pass Modal ─────────────────────────────────────── */
 window.openQR = function(eventId) {
@@ -390,6 +418,7 @@ function setupEventsForm() {
           if (typeof closeModal === 'function') closeModal('modal-create-event');
 
           loadEvents();
+          loadEventStats();
           if (window.AppState) AppState.showToast('Event Created', `${name} scheduled successfully and saved to database.`);
         } else {
           alert('Failed to create event.');
@@ -399,6 +428,22 @@ function setupEventsForm() {
         alert('Network error while creating event.');
       }
     });
+  }
+}
+
+/* ── Live stat cards (computed by the backend from real check-ins) ── */
+async function loadEventStats() {
+  try {
+    const res = await fetch('http://localhost:5000/api/events/stats');
+    if (!res.ok) return;
+    const st = await res.json();
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('stat-upcoming-count', st.upcoming_30d);
+    set('stat-checkins', st.checkins);
+    set('stat-held', st.held);
+    set('stat-avg-attendance', st.avg_attendance_pct === null ? '\u2014' : `${st.avg_attendance_pct}%`);
+  } catch (err) {
+    console.warn('Could not load event stats:', err);
   }
 }
 
@@ -431,14 +476,14 @@ function renderPastEventsTable(data) {
   }
 
   tbody.innerHTML = data.map((e) => {
-    const rate = Math.round(((e.attended || 0) / (e.registered || 1)) * 100);
+    const rate = Math.min(100, Math.round(((e.attended || 0) / (e.capacity || 1)) * 100));
     const badgeClass = rate >= 85 ? 'badge-green' : rate >= 65 ? 'badge-amber' : 'badge-red';
     return `
       <tr>
         <td><div style="font-weight:500;">${e.name}</div></td>
         <td>${e.club}</td>
         <td>${e.date}</td>
-        <td>${e.registered}</td>
+        <td>${e.capacity}</td>
         <td>${e.attended}</td>
         <td><span class="badge ${badgeClass}">${rate}%</span></td>
         <td>
@@ -477,9 +522,12 @@ async function loadClubsIntoEventDropdown() {
 
 
 /* ── Init ────────────────────────────────────────────────────── */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadHolidays();
   loadEvents();
+  loadEventStats();
   loadPastEvents();
   setupEventsForm();
   loadClubsIntoEventDropdown();
+  setupCalendarNavigation();
 });
