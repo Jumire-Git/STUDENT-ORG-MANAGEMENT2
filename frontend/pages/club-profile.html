@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Club Profile — Student Organization Platform</title>
+  <title>Organization Profile — CampusConnect</title>
   <meta name="description" content="Club profile page showing officers, members, and announcements." />
   <link rel="stylesheet" href="../css/style.css" />
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <link rel="icon" type="image/jpeg" href="../assets/qcu-logo.jpg" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   <style>
     .profile-hero {
       background: var(--color-surface);
@@ -59,6 +60,9 @@
       margin-bottom: var(--space-3);
     }
   </style>
+  <script>
+    (function(){try{var u=JSON.parse(localStorage.getItem('currentUser'));if(u&&u.role)document.documentElement.dataset.role=u.role.toLowerCase();if(localStorage.getItem('campusconnect_sidebar_collapsed')==='true')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();
+  </script>
 </head>
 <body>
 <div class="app-shell">
@@ -66,47 +70,38 @@
   <!-- Sidebar -->
   <aside class="sidebar">
     <div class="sidebar-brand">
-      <div class="sidebar-brand-icon"><i data-lucide="graduation-cap" style="width:18px;height:18px;"></i></div>
+      <img src="../assets/qcu-logo.jpg" alt="QCU Logo" class="sidebar-brand-logo" />
       <div>
-        <div class="sidebar-brand-name">Student Org</div>
-        <div class="sidebar-brand-sub">Management Platform</div>
+        <div class="sidebar-brand-name">CampusConnect</div>
+        <div class="sidebar-brand-sub">Quezon City University</div>
       </div>
     </div>
     <nav class="sidebar-nav">
-      <div class="nav-section-label">Overview</div>
-      <a href="../index.html" class="nav-item"><i data-lucide="layout-dashboard"></i> Dashboard</a>
-      <div class="nav-section-label">Subsystems</div>
-      <a href="directory.html" class="nav-item active"><i data-lucide="users"></i> Directory</a>
-      <a href="booking.html" class="nav-item"><i data-lucide="calendar-check"></i> Facility Booking</a>
-      <a href="events.html" class="nav-item"><i data-lucide="ticket"></i> Events</a>
-      <a href="scanner.html" class="nav-item"><i data-lucide="scan-line"></i> QR Scanner</a>
+      <a href="../index.html" class="nav-item"><i class="bi bi-grid-1x2"></i> Dashboard</a>
+      <a href="directory.html" class="nav-item active"><i class="bi bi-people"></i> Directory</a>
+      <a href="booking.html" class="nav-item"><i class="bi bi-calendar-check"></i> Facility Booking</a>
+      <a href="events.html" class="nav-item"><i class="bi bi-ticket-perforated"></i> Events</a>
+      <a href="scanner.html" class="nav-item"><i class="bi bi-qr-code-scan"></i> QR Scanner</a>
     </nav>
-    <div class="sidebar-footer">
-      <div class="user-card" title="Click to switch roles or log out">
-        <div class="avatar auth-user-avatar">JM</div>
-        <div class="user-info"><div class="user-name auth-user-name">Juan Miguel R.</div><div class="user-role auth-user-role">Admin</div></div>
-        <i data-lucide="chevron-up" style="width:14px;height:14px;color:var(--color-text-muted);"></i>
-      </div>
-    </div>
   </aside>
 
   <!-- Main -->
   <div class="main">
     <header class="topbar">
       <div class="topbar-left">
+        <button type="button" class="icon-btn sidebar-toggle-btn" id="btn-sidebar-toggle" title="Toggle sidebar" aria-label="Toggle sidebar"><i class="bi bi-list"></i></button>
         <div class="breadcrumb">
           <a href="../index.html">Home</a>
-          <i data-lucide="chevron-right"></i>
+          <i class="bi bi-chevron-right"></i>
           <a href="directory.html">Directory</a>
-          <i data-lucide="chevron-right"></i>
+          <i class="bi bi-chevron-right"></i>
           <span>CSSG</span>
         </div>
       </div>
       <div class="topbar-right">
-
-        <button class="icon-btn"><i data-lucide="search"></i></button>
-        <button class="icon-btn"><i data-lucide="bell"></i></button>
-        <div class="avatar auth-user-avatar">JM</div>
+        <button type="button" class="icon-btn" id="btn-search" title="Search"><i class="bi bi-search"></i></button>
+        <button type="button" class="icon-btn" id="btn-notifications" title="Notifications"><i class="bi bi-bell"></i></button>
+        <div class="avatar auth-user-avatar"></div>
       </div>
     </header>
 
@@ -114,27 +109,30 @@
 
       <!-- Profile Hero -->
       <div class="profile-hero">
-        <div class="profile-logo">CS</div>
+        <div class="profile-logo"></div>
         <div style="flex:1;">
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;">
             <div>
-              <h1 style="font-size:20px;font-weight:700;margin-bottom:4px;">Computer Science Society of the Philippines</h1>
+              <h1 style="font-size:20px;font-weight:700;margin-bottom:4px;">Loading organization...</h1>
               <div style="font-size:13px;color:var(--color-text-secondary);margin-bottom:var(--space-3);">
-                Acronym: <strong>CSSG</strong> &nbsp;·&nbsp; Category: <span class="tag"><i data-lucide="cpu" style="width:10px;height:10px;"></i> Technical</span> &nbsp;·&nbsp; <span class="badge badge-green"><i data-lucide="check-circle"></i> Active</span>
+                Acronym: <strong>—</strong> &nbsp;·&nbsp; Category: <span class="tag">—</span>
               </div>
               <p style="font-size:13px;color:var(--color-text-secondary);max-width:600px;line-height:1.7;">
-                CSSG is the premier organization for computer science students on campus. We foster a community of innovators, developers, and problem-solvers through events, workshops, and collaborative projects.
+                &nbsp;
               </p>
             </div>
             <div style="display:flex;gap:var(--space-2);flex-shrink:0;">
               <button class="btn btn-secondary" onclick="openModal('modal-announce')">
-                <i data-lucide="megaphone"></i> Post Announcement
+                <i class="bi bi-megaphone"></i> Post Announcement
               </button>
               <button class="btn btn-primary" id="btn-add-member" onclick="openAddMember()" style="display:none;">
-                <i data-lucide="user-plus"></i> Add Member
+                <i class="bi bi-person-plus"></i> Add Member
               </button>
-              <button class="icon-btn" title="Edit club" id="btn-edit-club" onclick="openEditClub()" style="display:none;">
-                <i data-lucide="pencil"></i>
+              <button class="icon-btn" title="Edit organization" id="btn-edit-club" onclick="openEditClub()" style="display:none;">
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button class="icon-btn" title="Delete organization" id="btn-delete-club" onclick="deleteCurrentClub()" style="display:none;color:#dc2626;">
+                <i class="bi bi-trash"></i>
               </button>
             </div>
           </div>
@@ -163,19 +161,19 @@
       <!-- Tabs -->
       <div class="tabs">
         <button class="tab active" onclick="switchTab(this,'tab-members')">
-          <i data-lucide="users"></i> Members <span class="tab-count">0</span>
+          <i class="bi bi-people"></i> Members <span class="tab-count">0</span>
         </button>
         <button class="tab" onclick="switchTab(this,'tab-officers')">
-          <i data-lucide="shield"></i> Officers <span class="tab-count">0</span>
+          <i class="bi bi-shield-check"></i> Officers <span class="tab-count">0</span>
         </button>
         <button class="tab" onclick="switchTab(this,'tab-pending')" id="tab-pending-btn" style="display:none;">
-          <i data-lucide="user-check"></i> Pending Requests <span class="badge badge-amber" id="pending-count-badge">0</span>
+          <i class="bi bi-person-check"></i> Pending Requests <span class="badge badge-amber" id="pending-count-badge">0</span>
         </button>
         <button class="tab" onclick="switchTab(this,'tab-announcements')">
-          <i data-lucide="megaphone"></i> Announcements <span class="ann-count-badge" id="ann-tab-count">0</span>
+          <i class="bi bi-megaphone"></i> Announcements <span class="ann-count-badge" id="ann-tab-count">0</span>
         </button>
         <button class="tab" onclick="switchTab(this,'tab-events')">
-          <i data-lucide="ticket"></i> Events
+          <i class="bi bi-ticket-perforated"></i> Events
         </button>
       </div>
 
@@ -183,7 +181,7 @@
       <div id="tab-members" class="tab-panel active">
         <div style="display:flex;gap:var(--space-3);margin-bottom:var(--space-5);flex-wrap:wrap;align-items:center;">
           <div class="input-group" style="flex:1;min-width:200px;">
-            <span class="input-icon"><i data-lucide="search"></i></span>
+            <span class="input-icon"><i class="bi bi-search"></i></span>
             <input class="form-control" type="text" placeholder="Search members…" id="search-members" oninput="filterMembers()" />
           </div>
           <select class="form-control" style="width:160px;" onchange="filterMembers()">
@@ -194,7 +192,7 @@
             <option>4th Year</option>
           </select>
           <button class="btn btn-secondary btn-sm">
-            <i data-lucide="download"></i> Export
+            <i class="bi bi-download"></i> Export
           </button>
         </div>
 
@@ -325,7 +323,7 @@
   <div class="modal">
     <div class="modal-header">
       <span class="modal-title" id="member-modal-title">Add Member — CSSG</span>
-      <button type="button" class="icon-btn" onclick="closeModal('modal-add-member')"><i data-lucide="x"></i></button>
+      <button type="button" class="icon-btn" onclick="closeModal('modal-add-member')"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -364,7 +362,7 @@
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="closeModal('modal-add-member')">Cancel</button>
       <button type="button" class="btn btn-primary" id="member-submit">
-        <i data-lucide="user-plus"></i> <span id="member-submit-label">Add Member</span>
+        <i class="bi bi-person-plus"></i> <span id="member-submit-label">Add Member</span>
       </button>
     </div>
   </div>
@@ -375,7 +373,7 @@
   <div class="modal">
     <div class="modal-header">
       <span class="modal-title">Post Announcement</span>
-      <button class="icon-btn" onclick="closeModal('modal-announce')"><i data-lucide="x"></i></button>
+      <button class="icon-btn" onclick="closeModal('modal-announce')"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -396,22 +394,22 @@
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="closeModal('modal-announce')">Cancel</button>
-      <button type="button" class="btn btn-primary" id="btn-club-post-ann"><i data-lucide="send"></i> Post</button>
+      <button type="button" class="btn btn-primary" id="btn-club-post-ann"><i class="bi bi-send"></i> Post</button>
     </div>
   </div>
 </div>
 
-<!-- Modal: Edit Club -->
+<!-- Modal: Edit Organization -->
 <div class="modal-overlay" id="modal-edit-club">
   <div class="modal">
     <div class="modal-header">
-      <span class="modal-title">Edit Club Profile</span>
-      <button type="button" class="icon-btn" onclick="closeModal('modal-edit-club')"><i data-lucide="x"></i></button>
+      <span class="modal-title">Edit Organization Profile</span>
+      <button type="button" class="icon-btn" onclick="closeModal('modal-edit-club')"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="modal-body">
-      <!-- Club Profile Picture Upload -->
+      <!-- Organization Profile Picture Upload -->
       <div class="form-group" style="margin-bottom:var(--space-4);">
-        <label class="form-label">Club Profile Picture</label>
+        <label class="form-label">Organization Profile Picture</label>
         <div style="display:flex;align-items:center;gap:var(--space-4);padding:var(--space-3);background:var(--color-surface-2);border:1px dashed var(--color-border);border-radius:var(--radius-lg);">
           <div id="edit-club-logo-preview" style="width:68px;height:68px;border-radius:var(--radius-md);background:var(--color-surface);border:1px solid var(--color-border);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:var(--color-accent);overflow:hidden;flex-shrink:0;">
             <!-- Dynamic Image or Initials -->
@@ -419,7 +417,7 @@
           <div style="flex:1;">
             <input type="file" id="input-club-photo" accept="image/png,image/jpeg,image/webp,image/jpg" style="display:none;" />
             <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('input-club-photo').click();">
-              <i data-lucide="upload"></i> Upload Image
+              <i class="bi bi-upload"></i> Upload Image
             </button>
             <div style="font-size:11px;color:var(--color-text-muted);margin-top:4px;">
               Upload JPEG, PNG, or WebP. Saves directly to the club profile and database.
@@ -429,7 +427,7 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label" for="edit-club-name">Club Name</label>
+        <label class="form-label" for="edit-club-name">Organization Name</label>
         <input class="form-control" id="edit-club-name" type="text" />
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);">
@@ -461,7 +459,7 @@
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="closeModal('modal-edit-club')">Cancel</button>
       <button type="button" class="btn btn-primary" id="btn-submit-edit-club">
-        <i data-lucide="save"></i> Save Changes
+        <i class="bi bi-floppy"></i> Save Changes
       </button>
     </div>
   </div>
@@ -473,7 +471,6 @@
 <script src="../js/announcements.js"></script>
 
 <script>
-lucide.createIcons();
 
 const urlParams = new URLSearchParams(window.location.search);
 const clubId = urlParams.get('id') || 1;
@@ -597,10 +594,9 @@ function renderOfficers(officers) {
           <div style="font-size:13px;font-weight:600;">${escapeHtml(o.name)}</div>
           <div style="font-size:12px;color:var(--color-text-muted);">${escapeHtml(o.role_in_club)}</div>
         </div>
-        <a class="icon-btn" href="mailto:${escapeHtml(o.email)}" title="Email ${escapeHtml(o.name)}"><i data-lucide="mail"></i></a>
+        <a class="icon-btn" href="mailto:${escapeHtml(o.email)}" title="Email ${escapeHtml(o.name)}"><i class="bi bi-envelope"></i></a>
       </div>`;
   }).join('');
-  if (window.lucide) lucide.createIcons();
 }
 
 /* ── Members table ── */
@@ -622,9 +618,18 @@ function renderMembers(data) {
     // Same rule as the backend: managers may touch plain members; only President/admin may touch officers
     const canTouch = perms.can_manage && (perms.can_assign_roles || role === 'Member');
     const actions = canTouch ? `
-          <div style="display:flex;gap:4px;">
-            <button type="button" class="icon-btn" title="Edit" data-action="edit" data-id="${m.id}"><i data-lucide="pencil"></i></button>
-            <button type="button" class="icon-btn" title="Remove" data-action="remove" data-id="${m.id}"><i data-lucide="trash-2"></i></button>
+          <div class="row-action-menu">
+            <button type="button" class="icon-btn" title="Actions" aria-label="Actions" onclick="event.stopPropagation(); const dd = this.nextElementSibling; const isOpen = dd.classList.contains('open'); document.querySelectorAll('.row-action-dropdown.open').forEach(el => el.classList.remove('open')); if (!isOpen) dd.classList.add('open');">
+              <i class="bi bi-three-dots-vertical"></i>
+            </button>
+            <div class="row-action-dropdown">
+              <button type="button" class="row-action-item" data-action="edit" data-id="${m.id}" onclick="this.closest('.row-action-dropdown').classList.remove('open')">
+                <i class="bi bi-pencil"></i> Edit
+              </button>
+              <button type="button" class="row-action-item danger" data-action="remove" data-id="${m.id}" onclick="this.closest('.row-action-dropdown').classList.remove('open')">
+                <i class="bi bi-trash"></i> Delete
+              </button>
+            </div>
           </div>` : '';
     return `
       <tr>
@@ -645,7 +650,6 @@ function renderMembers(data) {
         <td>${actions}</td>
       </tr>`;
   }).join('');
-  if (window.lucide) lucide.createIcons();
 }
 
 /* ── Add / Edit modal ── */
@@ -733,22 +737,43 @@ async function submitMember() {
   }
 }
 
+async function deleteCurrentClub() {
+  const clubName = currentClubData?.name || 'this club';
+  const confirmed = await showAppConfirm(`Are you sure you want to permanently delete "${clubName}"? This will also remove its members and announcements.`, 'Delete Organization');
+  if (!confirmed) return;
+  try {
+    const res = await fetch(`http://localhost:5000/api/clubs/${clubId}`, {
+      method: 'DELETE',
+      headers: withAuth()
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      await showAppAlert(data.message || 'Could not delete club.', 'Error', 'error');
+      return;
+    }
+    await showAppAlert(data.message || 'Club deleted successfully!', 'Deleted', 'success');
+    window.location.href = 'directory.html';
+  } catch (err) {
+    await showAppAlert('Could not connect to the backend server.', 'Error', 'error');
+  }
+}
+
 async function removeMember(userId) {
   const m = members.find(x => x.id === userId);
-  if (!m || !confirm(`Remove ${m.name} from this club?`)) return;
+  if (!m || !(await showAppConfirm(`Remove ${m.name} from this club?`))) return;
   try {
     const res = await fetch(memberUrl(userId), { method: 'DELETE', headers: withAuth() });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { alert(data.message || 'Could not remove member.'); return; }
+    if (!res.ok) { showAppAlert(data.message || 'Could not remove member.'); return; }
     await loadClubProfile();
   } catch (err) {
-    alert('Could not connect to the backend server.');
+    showAppAlert('Could not connect to the backend server.');
   }
 }
 
 let currentClubData = {};
 
-/* ── Load Live Club Profile & Update Breadcrumb ──────────────── */
+/* ── Load Live Organization Profile & Update Breadcrumb ──────────────── */
 async function loadClubProfile() {
   try {
     const clubRes = await fetch(`http://localhost:5000/api/clubs/${clubId}`);
@@ -766,7 +791,7 @@ async function loadClubProfile() {
       // 2. Update Acronym & Category badges in hero
       const metaEl = document.querySelector('.profile-hero div[style*="color:var(--color-text-secondary)"]');
       if (metaEl) {
-        metaEl.innerHTML = `Acronym: <strong>${escapeHtml(club.acronym || 'CLUB')}</strong> &nbsp;·&nbsp; Category: <span class="tag"><i data-lucide="cpu" style="width:10px;height:10px;"></i> ${escapeHtml(club.category || 'Technical')}</span> &nbsp;·&nbsp; <span class="badge badge-green"><i data-lucide="check-circle"></i> Active</span>`;
+        metaEl.innerHTML = `Acronym: <strong>${escapeHtml(club.acronym || 'CLUB')}</strong> &nbsp;·&nbsp; Category: <span class="tag"><i class="bi bi-cpu" style="font-size:10px;"></i> ${escapeHtml(club.category || 'Technical')}</span> &nbsp;·&nbsp; <span class="badge badge-green"><i class="bi bi-check-circle"></i> Active</span>`;
       }
 
       // 3. Update Logo Box
@@ -802,12 +827,49 @@ async function loadClubProfile() {
     if (heroActions && !perms.can_manage) {
       const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
       if (currentUser.role === 'student') {
-        if (myMembershipStatus === 'Pending') {
-          heroActions.innerHTML = `<button class="btn btn-secondary" disabled><i data-lucide="clock"></i> Request Pending</button>`;
+        const isAlreadyMember = myMembershipStatus === 'Approved' || (Array.isArray(members) && members.some(m => m.id === currentUser.id));
+        if (isAlreadyMember) {
+          heroActions.innerHTML = `<button type="button" class="btn btn-secondary" disabled style="cursor:default;pointer-events:none;background:#f0fdf4;color:#166534;border-color:#bbf7d0;"><i class="bi bi-check-circle"></i> Joined</button>`;
+        } else if (myMembershipStatus === 'Pending') {
+          heroActions.innerHTML = `<button type="button" class="btn btn-secondary" disabled style="cursor:default;pointer-events:none;"><i class="bi bi-clock"></i> Request Pending</button>`;
         } else {
-          heroActions.innerHTML = `<button class="btn btn-primary" onclick="joinClub()"><i data-lucide="user-plus"></i> Join Club</button>`;
+          heroActions.innerHTML = `<button type="button" class="btn btn-primary" onclick="joinClub()"><i class="bi bi-person-plus"></i> Join Organization</button>`;
         }
       }
+    }
+    // Add Follow / Following button for non-admin users on Organization Profile
+    const _cuFollow = window.Auth ? Auth.getCurrentUser() : null;
+    if (heroActions && _cuFollow && (_cuFollow.role || '').toLowerCase() !== 'admin') {
+      let followBtn = document.getElementById('btn-follow-club');
+      if (!followBtn) {
+        followBtn = document.createElement('button');
+        followBtn.type = 'button';
+        followBtn.id = 'btn-follow-club';
+        heroActions.prepend(followBtn);
+      }
+      const updateFollowBtn = (isFollowing) => {
+        followBtn.className = isFollowing ? 'btn btn-primary' : 'btn btn-secondary';
+        followBtn.innerHTML = `<i class="bi ${isFollowing ? 'bi-bell-fill' : 'bi-bell'}"></i> ${isFollowing ? 'Following' : 'Follow'}`;
+      };
+      if (window.AppState && AppState.getFollowedClubIds) {
+        const fids = await AppState.getFollowedClubIds();
+        updateFollowBtn(fids.includes(Number(clubId)));
+      }
+      followBtn.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          const res = await AppState.toggleFollowClub(Number(clubId));
+          updateFollowBtn(res.following);
+          AppState.showToast(
+            res.following ? 'Following Organization' : 'Unfollowed Organization',
+            res.following ? 'You will now receive announcements and notifications from this club.' : 'You will no longer receive updates from this club.',
+            'info'
+          );
+        } catch (err) {
+          if (window.showAppAlert) showAppAlert(err.message, 'Error', 'error');
+        }
+      };
     }
     if (perms.can_manage) {
       loadPendingRequests();
@@ -818,7 +880,7 @@ async function loadClubProfile() {
   }
 }
 
-/* ── Permissions check to show/hide Edit Club button ─────────── */
+/* ── Permissions check to show/hide Edit Organization button ─────────── */
 async function loadPermissions() {
   try {
     const res = await fetch(`http://localhost:5000/api/clubs/${clubId}/permissions`, { headers: withAuth() });
@@ -831,10 +893,15 @@ async function loadPermissions() {
   const addBtn = byId('btn-add-member');
   if (addBtn) addBtn.style.display = perms.can_manage ? '' : 'none';
 
-  // 2. Edit Club Pencil Button visibility (Admins & Managers ONLY)
+  // 2. Edit Organization Pencil Button visibility (Admins & Managers ONLY)
   const editClubBtn = byId('btn-edit-club');
   if (editClubBtn) {
     editClubBtn.style.display = perms.can_manage ? '' : 'none';
+  }
+  const deleteClubBtn = byId('btn-delete-club');
+  if (deleteClubBtn) {
+    const cu = window.Auth ? Auth.getCurrentUser() : null;
+    deleteClubBtn.style.display = (cu && cu.role === 'admin') ? '' : 'none';
   }
 
   const sel = byId('member-role');
@@ -843,7 +910,7 @@ async function loadPermissions() {
   }
 }
 
-/* ── Edit Club Modal Handlers ────────────────────────────────── */
+/* ── Edit Organization Modal Handlers ────────────────────────────────── */
 let selectedLogoFile = null;
 
 function openEditClub() {
@@ -860,7 +927,7 @@ function openEditClub() {
   if (prevEl) {
     if (currentClubData.logo && (currentClubData.logo.includes('.') || currentClubData.logo.startsWith('data:'))) {
       const src = currentClubData.logo.startsWith('data:') ? currentClubData.logo : `http://localhost:5000/api/clubs/logo/${encodeURIComponent(currentClubData.logo)}?t=${Date.now()}`;
-      prevEl.innerHTML = `<img src="${src}" alt="Club Logo" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" onerror="this.parentElement.textContent='${escapeHtml(initials)}';" />`;
+      prevEl.innerHTML = `<img src="${src}" alt="Organization Logo" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" onerror="this.parentElement.textContent='${escapeHtml(initials)}';" />`;
     } else {
       prevEl.textContent = currentClubData.logo || initials;
     }
@@ -885,7 +952,6 @@ function openEditClub() {
   }
 
   openModal('modal-edit-club');
-  if (window.lucide) lucide.createIcons();
 }
 
 async function submitEditClub() {
@@ -941,7 +1007,7 @@ async function submitEditClub() {
     await loadClubProfile(); // Instantly refreshes hero, logo, and breadcrumb path!
   } catch (err) {
     console.error(err);
-    alert('Could not connect to backend server.');
+    showAppAlert('Could not connect to backend server.');
   }
 }
 
@@ -1013,14 +1079,14 @@ async function joinClub() {
     });
     const data = await res.json();
     if (res.ok) {
-      alert(data.message);
+      showAppAlert(data.message);
       location.reload();
     } else {
-      alert(data.message || 'Failed to submit join request.');
+      showAppAlert(data.message || 'Failed to submit join request.');
     }
   } catch (err) {
     console.error('Error joining club:', err);
-    alert('Network error while joining club.');
+    showAppAlert('Network error while joining club.');
   }
 }
 
@@ -1035,13 +1101,13 @@ async function updateMembershipStatus(userId, status) {
     if (res.ok) {
       loadClubProfile();
       loadPendingRequests();
-      alert(`Membership request ${status.toLowerCase()} successfully.`);
+      showAppAlert(`Membership request ${status.toLowerCase()} successfully.`);
     } else {
-      alert(data.message || 'Failed to update status.');
+      showAppAlert(data.message || 'Failed to update status.');
     }
   } catch (err) {
     console.error('Error updating status:', err);
-    alert('Network error.');
+    showAppAlert('Network error.');
   }
 }
 
@@ -1055,7 +1121,6 @@ function switchTab(btn, panelId){
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   btn.classList.add('active');
   document.getElementById(panelId).classList.add('active');
-  if (window.lucide) lucide.createIcons();
 }
 
 async function loadClubProfileEvents(clubId) {
@@ -1112,11 +1177,10 @@ async function loadClubProfileEvents() {
         <td>${escapeHtml(e.venue)}</td>
         <td>${escapeHtml(e.registered)}</td>
         <td><span class="badge badge-blue">${escapeHtml(e.status)}</span></td>
-        <td><a href="events.html" class="btn btn-sm btn-secondary"><i data-lucide="arrow-right"></i></a></td>
+        <td><a href="events.html" class="btn btn-sm btn-secondary"><i class="bi bi-arrow-right"></i></a></td>
       </tr>
     `).join('');
     
-    if (window.lucide) lucide.createIcons();
   } catch (err) {
     console.error("Error loading club profile events:", err);
     tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:red;">Error loading events from server.</td></tr>`;

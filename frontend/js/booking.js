@@ -10,10 +10,10 @@ const STATUS_BADGE = {
 };
 
 const STATUS_ICON = {
-  Pending:  'clock',
-  Approved: 'check-circle',
-  Denied:   'x-circle',
-  Rejected: 'x-circle',
+  Pending:  'bi-clock',
+  Approved: 'bi-check-circle',
+  Denied:   'bi-x-circle',
+  Rejected: 'bi-x-circle',
 };
 
 let currentStatusFilter = 'All';
@@ -49,7 +49,7 @@ function getActiveUser() {
   } catch (err) {
     console.error('Error parsing currentUser from localStorage:', err);
   }
-  return { id: 1, name: 'Juan Miguel Repas', role: 'admin' };
+  return null;
 }
 
 /**
@@ -57,37 +57,33 @@ function getActiveUser() {
  */
 function enforceRoleAccess() {
   currentUser = getActiveUser();
-  const role = currentUser && currentUser.role ? currentUser.role.toLowerCase() : 'admin';
-  const isStudent = role === 'student' || role === 'member';
-
-  if (isStudent) {
-    document.querySelectorAll('button, a').forEach(el => {
-      if (el.textContent.includes('New Booking Request') || el.textContent.includes('All Requests')) {
-        el.style.display = 'none';
+  const isAdmin = currentUser && (currentUser.role || '').toLowerCase() === 'admin';
+  // All users can submit new booking requests, view all booked slots on the calendar,
+  // and see their own booking requests ("My Requests" for non-admins, "All Requests" for Admins).
+  document.querySelectorAll('button, a').forEach(el => {
+    if (el.textContent.includes('New Booking Request')) {
+      el.style.display = '';
+    }
+    if (el.textContent.includes('All Requests') || el.textContent.includes('My Requests')) {
+      el.style.display = '';
+      if (!isAdmin) {
+        const badge = el.querySelector('.tab-count-all, .tab-count');
+        const countHtml = badge ? badge.outerHTML : '';
+        el.innerHTML = `<i class="bi bi-list-check"></i> My Requests ${countHtml}`;
       }
-    });
-    const requestsPanel = document.getElementById('tab-requests');
-    if (requestsPanel) requestsPanel.style.display = 'none';
-
-    const venuesTabBtn = Array.from(document.querySelectorAll('button, a')).find(el => el.textContent.includes('Venues & Equipment') || el.textContent.includes('Venues'));
-    if (venuesTabBtn) venuesTabBtn.click();
-  } else {
-    document.querySelectorAll('button, a').forEach(el => {
-      if (el.textContent.includes('New Booking Request') || el.textContent.includes('All Requests')) {
-        el.style.display = '';
-      }
-    });
-    const requestsPanel = document.getElementById('tab-requests');
-    if (requestsPanel) requestsPanel.style.display = '';
-  }
+    }
+  });
+  const requestsPanel = document.getElementById('tab-requests');
+  if (requestsPanel) requestsPanel.style.display = '';
 }
 
 /**
  * Fetch Venues from Backend and Render Cards
  */
 async function loadVenues() {
-  const grid = document.getElementById('venues-grid');
-  if (!grid) return;
+  const venuesGrid = document.getElementById('venues-only-grid');
+  const equipGrid = document.getElementById('equipment-only-grid');
+  if (!venuesGrid && !equipGrid) return;
 
   try {
     const res = await fetch('http://localhost:5000/api/venues', {
@@ -95,29 +91,169 @@ async function loadVenues() {
     });
     if (res.ok) {
       cachedVenues = await res.json();
-      
+
       // Update Total Venues Stat Card dynamically
       const venuesStatEl = document.getElementById('stat-total-venues');
-      if (venuesStatEl) venuesStatEl.textContent = cachedVenues.length || 8;
+      if (venuesStatEl) venuesStatEl.textContent = cachedVenues.length;
 
-      grid.innerHTML = cachedVenues.map(v => `
-        <div class="venue-card">
-          <div class="venue-card-img"><i data-lucide="${v.type === 'Equipment' ? 'projector' : v.type === 'Space' ? 'map' : 'presentation'}"></i></div>
-          <div class="venue-card-body">
-            <div class="venue-name">${v.name}</div>
-            <div class="venue-meta">
-              <i data-lucide="users"></i> Cap. ${v.capacity || 'N/A'} &nbsp;&nbsp; 
-              <span class="badge badge-green" style="margin-left:auto;">Available</span>
+      currentUser = getActiveUser();
+      const isAdmin = currentUser && (currentUser.role || '').toLowerCase() === 'admin';
+
+      const renderCard = (v) => {
+        const isAvail = (v.availability || 'Available').toLowerCase() === 'available';
+        const isEquip = (v.type || '').toLowerCase() === 'equipment';
+        return `
+          <div class="venue-card">
+            <div class="venue-card-img" style="position:relative;">
+              <i class="bi ${isEquip ? 'bi-projector' : v.type === 'Space' ? 'bi-map' : 'bi-easel'}"></i>
+              ${isAdmin ? `
+                <button type="button" class="icon-btn" title="Edit ${v.name}" onclick="openVenueModal(${v.id})"
+                  style="position:absolute;top:8px;right:8px;background:rgba(255,255,255,0.92);box-shadow:0 1px 4px rgba(0,0,0,0.12);">
+                  <i class="bi bi-pencil"></i>
+                </button>
+              ` : ''}
+            </div>
+            <div class="venue-card-body">
+              <div class="venue-name">${v.name}</div>
+              <div class="venue-meta">
+                <i class="bi ${isEquip ? 'bi-box-seam' : 'bi-people'}"></i> ${isEquip ? 'Units' : 'Cap.'} ${v.capacity || 'N/A'} &nbsp;&nbsp;
+                <span class="badge ${isAvail ? 'badge-green' : 'badge-red'}" style="margin-left:auto;">${isAvail ? 'Available' : 'Unavailable'}</span>
+              </div>
             </div>
           </div>
-        </div>
-      `).join('');
-      if (window.lucide) lucide.createIcons();
+        `;
+      };
+
+      const onlyVenues = cachedVenues.filter(v => (v.type || '').toLowerCase() !== 'equipment');
+      const onlyEquip  = cachedVenues.filter(v => (v.type || '').toLowerCase() === 'equipment');
+
+      if (venuesGrid) {
+        venuesGrid.innerHTML = onlyVenues.length
+          ? onlyVenues.map(renderCard).join('')
+          : `<div style="grid-column:1/-1;color:var(--color-text-muted);font-size:13px;">No campus venues yet.</div>`;
+      }
+      if (equipGrid) {
+        equipGrid.innerHTML = onlyEquip.length
+          ? onlyEquip.map(renderCard).join('')
+          : `<div style="grid-column:1/-1;color:var(--color-text-muted);font-size:13px;">No equipment items yet.</div>`;
+      }
+
+      // Sync New Booking Request dropdown with Available venues & equipment
+      const venueSelect = document.getElementById('select-booking-venue');
+      if (venueSelect) {
+        const availVenues = onlyVenues.filter(v => (v.availability || 'Available').toLowerCase() === 'available');
+        const availEquip  = onlyEquip.filter(v => (v.availability || 'Available').toLowerCase() === 'available');
+        venueSelect.innerHTML = `
+          <optgroup label="Campus Venues">
+            ${availVenues.map(v => `<option value="${v.name}" data-type="${v.type}">${v.name} (Cap. ${v.capacity})</option>`).join('')}
+          </optgroup>
+          <optgroup label="Equipment">
+            ${availEquip.map(v => `<option value="${v.name}" data-type="Equipment">${v.name} (${v.capacity} units)</option>`).join('')}
+          </optgroup>
+        `;
+        toggleAdditionalEquipmentField();
+        if (!venueSelect.dataset.equipToggleBound) {
+          venueSelect.dataset.equipToggleBound = 'true';
+          venueSelect.addEventListener('change', toggleAdditionalEquipmentField);
+        }
+      }
+
+      // Disable booking for today and past dates (min = tomorrow)
+      setMinBookingDateTomorrow();
     }
   } catch (err) {
     console.error('Error loading venues:', err);
   }
 }
+
+function getTomorrowIso() {
+  const t = new Date();
+  t.setDate(t.getDate() + 1);
+  const y = t.getFullYear();
+  const m = String(t.getMonth() + 1).padStart(2, '0');
+  const d = String(t.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function setMinBookingDateTomorrow() {
+  const dateInput = document.getElementById('input-booking-date');
+  if (dateInput) {
+    dateInput.min = getTomorrowIso();
+  }
+}
+
+function toggleAdditionalEquipmentField() {
+  const venueSelect = document.getElementById('select-booking-venue');
+  const equipGroup = document.getElementById('booking-additional-equip-group');
+  const equipInput = document.getElementById('input-booking-equip');
+  if (!venueSelect || !equipGroup) return;
+  const selectedOpt = venueSelect.options[venueSelect.selectedIndex];
+  const isEquip = selectedOpt && (selectedOpt.dataset.type || '').toLowerCase() === 'equipment';
+  equipGroup.style.display = isEquip ? 'none' : '';
+  if (isEquip && equipInput) equipInput.value = '';
+}
+
+window.openVenueModal = function(venueId = null) {
+  const titleEl = document.getElementById('modal-venue-title');
+  const idEl = document.getElementById('venue-edit-id');
+  const nameEl = document.getElementById('input-venue-name');
+  const typeEl = document.getElementById('select-venue-type');
+  const capEl = document.getElementById('input-venue-capacity');
+  const availEl = document.getElementById('select-venue-availability');
+
+  if (venueId) {
+    const v = cachedVenues.find(x => x.id === venueId);
+    if (!v) return;
+    if (titleEl) titleEl.textContent = 'Edit Venue / Equipment';
+    if (idEl) idEl.value = v.id;
+    if (nameEl) nameEl.value = v.name || '';
+    if (typeEl) typeEl.value = v.type || 'Room';
+    if (capEl) capEl.value = v.capacity || 1;
+    if (availEl) availEl.value = v.availability || 'Available';
+  } else {
+    if (titleEl) titleEl.textContent = 'Add Venue / Equipment';
+    if (idEl) idEl.value = '';
+    if (nameEl) nameEl.value = '';
+    if (typeEl) typeEl.value = 'Room';
+    if (capEl) capEl.value = 50;
+    if (availEl) availEl.value = 'Available';
+  }
+  if (typeof openModal === 'function') openModal('modal-venue');
+};
+
+window.saveVenueForm = async function() {
+  const id = document.getElementById('venue-edit-id')?.value;
+  const name = (document.getElementById('input-venue-name')?.value || '').trim();
+  const type = document.getElementById('select-venue-type')?.value || 'Room';
+  const capacity = parseInt(document.getElementById('input-venue-capacity')?.value || '1', 10);
+  const availability = document.getElementById('select-venue-availability')?.value || 'Available';
+
+  if (!name) {
+    showAppAlert('Please enter a name for the venue or equipment.');
+    return;
+  }
+
+  const url = id ? `http://localhost:5000/api/venues/${id}` : 'http://localhost:5000/api/venues';
+  const method = id ? 'PUT' : 'POST';
+
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ name, type, capacity, availability }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showAppAlert(data.error || data.message || 'Could not save venue/equipment.', 'Error', 'error');
+      return;
+    }
+    if (typeof closeModal === 'function') closeModal('modal-venue');
+    if (window.AppState) AppState.showToast('Saved', data.message || 'Venue/Equipment saved!', 'success');
+    await loadVenues();
+  } catch (err) {
+    showAppAlert('Network error while saving venue/equipment.', 'Error', 'error');
+  }
+};
 
 async function loadHolidays() {
   try {
@@ -227,7 +363,6 @@ function renderCalendar(bookings) {
   }
 
   calGrid.innerHTML = daysHTML;
-  if (window.lucide) lucide.createIcons();
 }
 
 /**
@@ -302,10 +437,16 @@ async function renderBookings(filterStatus = currentStatusFilter) {
   if (deniedStatEl) deniedStatEl.textContent = deniedCount;
   // ────────────────────────────────────
 
-  document.querySelectorAll('.tab-count-pending').forEach(el => el.textContent = pendingCount);
-  document.querySelectorAll('.tab-count-approved').forEach(el => el.textContent = approvedCount);
-  document.querySelectorAll('.tab-count-denied').forEach(el => el.textContent = deniedCount);
-  document.querySelectorAll('.tab-count-all, .tab-count').forEach(el => el.textContent = cachedBookings.length);
+  const _cuCount = getActiveUser();
+  const _isAdminCount = _cuCount && (_cuCount.role || '').toLowerCase() === 'admin';
+  const _scopedBookings = _isAdminCount
+    ? cachedBookings
+    : cachedBookings.filter(b => _cuCount && Number(b.user_id) === Number(_cuCount.id));
+
+  document.querySelectorAll('.tab-count-pending').forEach(el => el.textContent = _scopedBookings.filter(b => b.status === 'Pending').length);
+  document.querySelectorAll('.tab-count-approved').forEach(el => el.textContent = _scopedBookings.filter(b => b.status === 'Approved').length);
+  document.querySelectorAll('.tab-count-denied').forEach(el => el.textContent = _scopedBookings.filter(b => b.status === 'Rejected' || b.status === 'Denied').length);
+  document.querySelectorAll('.tab-count-all, .tab-count').forEach(el => el.textContent = _scopedBookings.length);
   
   if (data.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--color-text-muted);padding:var(--space-8);">No bookings found for "${filterStatus}".</td></tr>`;
@@ -316,7 +457,24 @@ async function renderBookings(filterStatus = currentStatusFilter) {
   const role = currentUser && currentUser.role ? currentUser.role.toLowerCase() : 'admin';
   const isAdmin = role === 'admin';
 
-  tbody.innerHTML = data.map((b) => `
+  // Non-admins see only their own requests in the My Requests table (Calendar still shows all booked slots)
+  const visibleData = isAdmin
+    ? data
+    : data.filter(b => currentUser && Number(b.user_id) === Number(currentUser.id));
+
+  if (visibleData.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--color-text-muted);padding:var(--space-8);">${isAdmin ? `No bookings found for "${filterStatus}".` : 'You have not submitted any booking requests yet.'}</td></tr>`;
+    return;
+  }
+
+  // Always show Pending approvals at the top
+  const sortedData = [...visibleData].sort((a, b) => {
+    const aPending = (a.status || '').toLowerCase() === 'pending' ? 0 : 1;
+    const bPending = (b.status || '').toLowerCase() === 'pending' ? 0 : 1;
+    return aPending - bPending;
+  });
+
+  tbody.innerHTML = sortedData.map((b) => `
     <tr>
       <td style="color:var(--color-text-muted);font-size:12px;font-family:monospace;">${b.ref}</td>
       <td>
@@ -334,20 +492,20 @@ async function renderBookings(filterStatus = currentStatusFilter) {
       <td>${b.purpose}</td>
       <td>
         <span class="badge ${STATUS_BADGE[b.status] || 'badge-neutral'}">
-          <i data-lucide="${STATUS_ICON[b.status] || 'info'}"></i> ${b.status}
+          <i class="bi ${STATUS_ICON[b.status] || 'bi-info-circle'}"></i> ${b.status}
         </span>
       </td>
       <td>
-        <div style="display:flex;gap:4px;align-items:center;">
-          <button class="btn btn-sm btn-secondary" onclick="viewBookingDetails(${b.id})" title="View Details">
-            <i data-lucide="eye"></i> View
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="action-icon-btn action-icon-view" onclick="viewBookingDetails(${b.id})" title="View Details" aria-label="View Details">
+            <i class="bi bi-eye"></i>
           </button>
           ${isAdmin && b.status === 'Pending' ? `
-            <button class="btn btn-sm" style="background:#10b981;color:white;padding:2px 8px;border-radius:4px;cursor:pointer;" onclick="updateBookingStatus(${b.id}, 'Approved')" title="Approve Request">
-              Approve
+            <button type="button" class="action-icon-btn action-icon-approve" onclick="updateBookingStatus(${b.id}, 'Approved')" title="Approve Request" aria-label="Approve Request">
+              <i class="bi bi-check-lg"></i>
             </button>
-            <button class="btn btn-sm" style="background:#ef4444;color:white;padding:2px 8px;border-radius:4px;cursor:pointer;" onclick="updateBookingStatus(${b.id}, 'Rejected')" title="Reject Request">
-              Reject
+            <button type="button" class="action-icon-btn action-icon-reject" onclick="updateBookingStatus(${b.id}, 'Rejected')" title="Reject Request" aria-label="Reject Request">
+              <i class="bi bi-x-lg"></i>
             </button>
           ` : ''}
         </div>
@@ -355,7 +513,6 @@ async function renderBookings(filterStatus = currentStatusFilter) {
     </tr>
   `).join('');
 
-  if (window.lucide) lucide.createIcons();
 };
 
 /**
@@ -370,13 +527,13 @@ window.updateBookingStatus = async function(id, status) {
     });
     if (res.ok) {
       renderBookings();
-      alert(`Booking request has been successfully ${status === 'Approved' ? 'approved' : 'rejected'}`);
+      showAppAlert(`Booking request has been successfully ${status === 'Approved' ? 'approved' : 'rejected'}`);
     } else {
-      alert('Failed to update booking status.');
+      showAppAlert('Failed to update booking status.');
     }
   } catch (err) {
     console.error('Error updating status:', err);
-    alert('Network error while updating status.');
+    showAppAlert('Network error while updating status.');
   }
 };
 
@@ -398,10 +555,7 @@ window.viewBookingDetails = function(bookingIdOrRef) {
  */
 function setupBookingForm() {
   currentUser = getActiveUser();
-  const role = currentUser && currentUser.role ? currentUser.role.toLowerCase() : 'admin';
-  if (role === 'student' || role === 'member') {
-    return;
-  }
+  // All logged-in users can submit booking requests
 
   let submitBtn = document.getElementById('btn-submit-booking');
   if (!submitBtn) {
@@ -421,12 +575,18 @@ function setupBookingForm() {
       const purposeInput = document.getElementById('input-booking-purpose') || document.querySelector('textarea');
       const equipInput = document.getElementById('input-booking-equip');
 
-      const venue = venueSelect ? venueSelect.value : 'Auditorium A';
+      const venue = venueSelect ? venueSelect.value : '';
       const dateVal = dateInput ? dateInput.value : '';
       const purpose = purposeInput ? purposeInput.value.trim() : '';
 
       if (!dateVal || !purpose) {
-        alert('Please fill out the booking date and purpose.');
+        showAppAlert('Please fill out the booking date and purpose.');
+        return;
+      }
+
+      // Disallow booking for today and past dates
+      if (dateVal < getTomorrowIso()) {
+        showAppAlert('Bookings must be scheduled at least 1 day in advance (today and past dates are disabled).', 'Invalid Date', 'error');
         return;
       }
 
@@ -473,13 +633,13 @@ function setupBookingForm() {
           }
 
           renderBookings();
-          alert('Your booking request has been queued and routed to Admin for approval. Please wait for an email confirmation before it appears on the availability calendar.');
+          showAppAlert('Your booking request has been queued and routed to Admin for approval. Please wait for an email confirmation before it appears on the availability calendar.');
         } else {
-          alert('Failed to submit booking: ' + (result.error || 'Unknown error'));
+          showAppAlert('Failed to submit booking: ' + (result.error || 'Unknown error'));
         }
       } catch (err) {
         console.error('Error submitting booking:', err);
-        alert('Network error while submitting booking.');
+        showAppAlert('Network error while submitting booking.');
       }
     });
   }
@@ -495,7 +655,7 @@ window.openBookingInfo = function(bookingId) {
   document.getElementById('info-bk-title').textContent = b.purpose || 'Reservation Details';
   document.getElementById('info-bk-club').textContent = b.club || 'Campus Organization';
   document.getElementById('info-bk-ref').textContent = b.ref || `#BK-0${b.id + 40}`;
-  document.getElementById('info-bk-venue').textContent = b.venue || 'Auditorium A';
+  document.getElementById('info-bk-venue').textContent = b.venue || '—';
   document.getElementById('info-bk-datetime').textContent = `${b.date} (${b.time})`;
   document.getElementById('info-bk-purpose').textContent = b.purpose || 'N/A';
   document.getElementById('info-bk-equip').textContent = b.equipment || 'Standard Setup';
@@ -524,9 +684,34 @@ async function loadClubsIntoBookingDropdown() {
     if (res.ok) {
       const clubs = await res.json();
       clubs.sort((a, b) => a.name.localeCompare(b.name));
-      selectEl.innerHTML = clubs.map(c => 
-        `<option value="${c.name}">${c.name}</option>`
-      ).join('');
+
+      let cu = getActiveUser();
+      if (cu && cu.club_id === undefined && window.Auth && Auth.fetchCurrentUser) {
+        const fresh = await Auth.fetchCurrentUser();
+        if (fresh) cu = fresh;
+      }
+      const isAdmin = cu && (cu.role || '').toLowerCase() === 'admin';
+      const userClubName = cu?.club_name || '';
+      const userClubId = cu?.club_id ? Number(cu.club_id) : null;
+      const matchedClub = clubs.find(c =>
+        (userClubId && Number(c.id) === userClubId) ||
+        (userClubName && c.name.toLowerCase() === userClubName.toLowerCase())
+      );
+
+      if (isAdmin) {
+        selectEl.innerHTML =
+          `<option value="No Organization">No Organization</option>` +
+          clubs.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+        selectEl.value = matchedClub ? matchedClub.name : 'No Organization';
+      } else {
+        const options = [];
+        if (matchedClub) {
+          options.push(`<option value="${matchedClub.name}">${matchedClub.name}</option>`);
+        }
+        options.push(`<option value="No Organization">No Organization</option>`);
+        selectEl.innerHTML = options.join('');
+        selectEl.value = matchedClub ? matchedClub.name : 'No Organization';
+      }
     }
   } catch (err) {
     console.error('Failed to load clubs for booking dropdown:', err);

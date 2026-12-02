@@ -8,6 +8,12 @@ function escapeHtml(s) {
     c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+function getAnnAuthHeaders() {
+  if (typeof withAuth === 'function') return withAuth();
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 /* ── Fetch and Render Club Announcements ──────────────────────── */
 async function loadClubAnnouncements(targetClubId) {
   const container = document.getElementById('tab-announcements');
@@ -15,7 +21,7 @@ async function loadClubAnnouncements(targetClubId) {
 
   try {
     const res = await fetch(`http://localhost:5000/api/clubs/${targetClubId}/announcements`, {
-      headers: typeof withAuth === 'function' ? withAuth() : {}
+      headers: getAnnAuthHeaders()
     });
     
     if (!res.ok) throw new Error('Failed to fetch announcements');
@@ -37,7 +43,7 @@ async function loadAllPublicAnnouncements() {
 
   try {
     const res = await fetch('http://localhost:5000/api/announcements', {
-      headers: typeof withAuth === 'function' ? withAuth() : {}
+      headers: getAnnAuthHeaders()
     });
     if (!res.ok) throw new Error('Failed to fetch public announcements');
     const announcements = await res.json();
@@ -58,17 +64,21 @@ async function loadDashboardAnnouncements() {
 
   try {
     const res = await fetch('http://localhost:5000/api/announcements', {
-      headers: typeof withAuth === 'function' ? withAuth() : {}
+      headers: getAnnAuthHeaders()
     });
     if (!res.ok) throw new Error('Failed to fetch dashboard announcements');
     const announcements = await res.json();
 
     if (announcements.length === 0) {
-      container.innerHTML = `<div style="padding:var(--space-2 0);color:var(--color-text-muted);font-size:13px;">No public announcements at this time.</div>`;
+      const cu = window.Auth ? Auth.getCurrentUser() : null;
+      const msg = (cu && cu.role !== 'admin')
+        ? 'No announcements yet. Follow organizations in the Directory to see their updates here.'
+        : 'No public announcements at this time.';
+      container.innerHTML = `<div style="padding:var(--space-2) 0;color:var(--color-text-muted);font-size:13px;">${msg}</div>`;
       return;
     }
 
-    container.innerHTML = announcements.slice(0, 3).map(ann => {
+    container.innerHTML = announcements.slice(0, 8).map(ann => {
       const dateStr = ann.created_at ? new Date(ann.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Recent';
       return `
         <div style="padding:var(--space-3) 0;border-bottom:1px solid var(--color-border);">
@@ -85,7 +95,6 @@ async function loadDashboardAnnouncements() {
         </div>
       `;
     }).join('');
-    if (window.lucide) lucide.createIcons();
   } catch (err) {
     console.error("Error loading dashboard announcements:", err);
   }
@@ -96,11 +105,10 @@ function renderAnnouncementFeed(announcements, container) {
   if (!announcements || announcements.length === 0) {
     container.innerHTML = `
       <div style="text-align:center;padding:var(--space-8);color:var(--color-text-muted);">
-        <i data-lucide="megaphone" style="width:32px;height:32px;margin-bottom:8px;opacity:0.5;"></i>
+        <i class="bi bi-megaphone" style="font-size:32px;margin-bottom:8px;opacity:0.5;"></i>
         <div style="font-weight:600;font-size:14px;">No announcements yet</div>
         <div style="font-size:12px;">Announcements posted by officers will appear here.</div>
       </div>`;
-    if (window.lucide) lucide.createIcons();
     return;
   }
 
@@ -134,7 +142,6 @@ function renderAnnouncementFeed(announcements, container) {
       }).join('')}
     </div>
   `;
-  if (window.lucide) lucide.createIcons();
 }
 
 /* ── Setup Post Announcement Form Submission ───────────────────── */
@@ -160,7 +167,7 @@ function setupAnnouncementForm(targetClubId) {
     }
 
     if (!title || !content) {
-      alert('Please fill in both the subject and message fields.');
+      showAppAlert('Please fill in both the subject and message fields.');
       return;
     }
 
@@ -181,11 +188,11 @@ function setupAnnouncementForm(targetClubId) {
         if (typeof loadAllPublicAnnouncements === 'function') loadAllPublicAnnouncements();
         if (typeof loadDashboardAnnouncements === 'function') loadDashboardAnnouncements();
       } else {
-        alert('Failed to post announcement: ' + (data.message || 'Unauthorized or server error'));
+        showAppAlert('Failed to post announcement: ' + (data.message || 'Unauthorized or server error'));
       }
     } catch (err) {
       console.error('Network error posting announcement:', err);
-      alert('Could not connect to the backend server.');
+      showAppAlert('Could not connect to the backend server.');
     }
   });
 }

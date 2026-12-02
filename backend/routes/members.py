@@ -305,7 +305,20 @@ def update_membership_status(club_id, user_id):
         if new_status == 'Approved':
             who = conn.execute('SELECT name FROM users WHERE id = ?', (user_id,)).fetchone()
             club = conn.execute('SELECT name, acronym FROM clubs WHERE id = ?', (club_id,)).fetchone()
-            helpers.log_activity('member_joined', f"{who['name']} joined {club['acronym'] or club['name']}", club_id, g.user['id'])
+            club_title = club['name'] if club else 'the organization'
+            member_name = who['name'] if who else 'A new member'
+            helpers.log_activity('member_joined', f"{member_name} joined {club['acronym'] or club_title}", club_id, g.user['id'])
+            # Auto-post a club announcement welcoming the approved member
+            conn.execute('''
+                INSERT INTO announcements (club_id, user_id, title, content, visibility)
+                VALUES (?, ?, ?, ?, 'private')
+            ''', (
+                club_id,
+                g.user['id'],
+                f"Welcome {member_name}!",
+                f"{member_name} has been approved and officially joined {club_title}."
+            ))
+            conn.commit()
 
         return jsonify({"status": "success", "message": f"Membership request has been {new_status.lower()}."}), 200
     except sqlite3.IntegrityError:

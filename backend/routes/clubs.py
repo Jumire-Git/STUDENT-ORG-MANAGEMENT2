@@ -377,3 +377,109 @@ def get_club_specific_events(club_id):
         return jsonify(events_list), 200
     finally:
         conn.close()
+
+
+# ── Club Follow Endpoints ─────────────────────────────────────
+def ensure_followers_table(conn):
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS club_followers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            club_id INTEGER NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, club_id)
+        )
+    ''')
+    conn.commit()
+
+@clubs_bp.route('/api/follows', methods=['GET'])
+def get_my_follows():
+    """Returns the list of club IDs followed by the logged-in user."""
+    user = current_user()
+    if not user:
+        return jsonify({"followed_club_ids": []}), 200
+    conn = get_db_connection()
+    try:
+        ensure_followers_table(conn)
+        rows = conn.execute(
+            'SELECT club_id FROM club_followers WHERE user_id = ?',
+            (user['id'],)
+        ).fetchall()
+        return jsonify({"followed_club_ids": [r['club_id'] for r in rows]}), 200
+    finally:
+        conn.close()
+
+@clubs_bp.route('/api/clubs/<int:club_id>/follow', methods=['POST'])
+def toggle_follow_club(club_id):
+    """Toggles following a club for non-admin users."""
+    user = current_user()
+    if not user:
+        return jsonify({"message": "Please log in first."}), 401
+    if user['role'] == 'admin':
+        return jsonify({"message": "Admins already receive all campus announcements."}), 400
+
+    conn = get_db_connection()
+    try:
+        ensure_followers_table(conn)
+        existing = conn.execute(
+            'SELECT id FROM club_followers WHERE user_id = ? AND club_id = ?',
+            (user['id'], club_id)
+        ).fetchone()
+        if existing:
+            conn.execute('DELETE FROM club_followers WHERE id = ?', (existing['id'],))
+            following = False
+        else:
+            conn.execute('INSERT INTO club_followers (user_id, club_id) VALUES (?, ?)', (user['id'], club_id))
+            following = True
+        conn.commit()
+        rows = conn.execute('SELECT club_id FROM club_followers WHERE user_id = ?', (user['id'],)).fetchall()
+        return jsonify({
+            "following": following,
+            "followed_club_ids": [r['club_id'] for r in rows]
+        }), 200
+    finally:
+        conn.close()
+
+
+# ── Notification Read State DB Sync ───────────────────────────
+def ensure_notification_reads_table(conn):
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS notification_reads (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            notif_id TEXT NOT NULL,
+            read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, notif_id)
+        )
+    ''')
+    conn.commit()
+
+@clubs_bp.route('/api/notifications/reads', methods=['GET'])
+def get_notification_reads():
+    user = current_user()
+    if not user:
+        return jsonify({"read_ids": []}), 200
+    conn = get_db_connection()
+    try:
+        ensure_notification_reads_table(conn)
+        rows = conn.execute('SELECT notif_id FROM notification_reads WHERE user_id = ?', (user['id'],)).fetchall()
+        return jsonify({"read_ids": [r['notif_id'] for r in rows]}), 200
+    finally:
+        conn.close()
+
+@clubs_bp.route('/api/notifications/reads', methods=['POST'])
+def mark_notifications_read():
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+    data = request.get_json() or {}
+    ids = data.get('read_ids') or []
+    conn = get_db_connection()
+    try:
+        ensure_notification_reads_table(conn)
+        for nid in ids:
+            conn.execute('INSERT OR IGNORE INTO notification_reads (user_id, notif_id) VALUES (?, ?)', (user['id'], str(nid)))
+        conn.commit()
+        return jsonify({"status": "success"}), 200
+    finally:
+        conn.close()

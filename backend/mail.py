@@ -61,7 +61,7 @@ def send_booking_status_email(to_email, recipient_name, booking_ref, venue, date
     <body>
       <div class="card">
         <div class="header">
-          <div class="title">QCU Student Organization Platform</div>
+          <div class="title">CampusConnect — Quezon City University</div>
           <div style="font-size: 13px; color: #64748b;">Facility & Equipment Booking Notification</div>
         </div>
         <p>Hello <strong>{recipient_name}</strong>,</p>
@@ -83,7 +83,7 @@ def send_booking_status_email(to_email, recipient_name, booking_ref, venue, date
         <p style="font-size: 13px; color: #475569;">You can log into your dashboard at any time to view all active requests and facility schedules.</p>
 
         <div class="footer">
-          &copy; 2026 Quezon City University · Student Organization Management Platform
+          &copy; 2026 Quezon City University · CampusConnect
         </div>
       </div>
     </body>

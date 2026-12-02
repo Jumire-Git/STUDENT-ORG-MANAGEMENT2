@@ -11,8 +11,36 @@ const CATEGORY_BADGE = {
   Sports:    'badge-red',
 };
 
-// Global variable to keep track of fetched clubs
+// Global variable to keep track of fetched clubs & followed club IDs
 let globalClubs = [];
+let followedClubIds = new Set();
+
+function isNonAdminUser() {
+  const cu = window.Auth ? Auth.getCurrentUser() : null;
+  return cu && (cu.role || '').toLowerCase() !== 'admin';
+}
+
+window.handleToggleFollowDir = async function(ev, clubId, btnEl) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (!window.AppState || !AppState.toggleFollowClub) return;
+  try {
+    const res = await AppState.toggleFollowClub(clubId);
+    followedClubIds = new Set(res.followed_club_ids || []);
+    if (btnEl) {
+      btnEl.className = `btn btn-sm ${res.following ? 'btn-primary' : 'btn-secondary'}`;
+      btnEl.title = res.following ? 'Unfollow organization' : 'Follow for notifications';
+      btnEl.innerHTML = `<i class="bi ${res.following ? 'bi-bell-fill' : 'bi-bell'}"></i> ${res.following ? 'Following' : 'Follow'}`;
+    }
+    AppState.showToast(
+      res.following ? 'Following Organization' : 'Unfollowed Organization',
+      res.following ? 'You will now receive announcements and notifications from this club.' : 'You will no longer receive updates from this club.',
+      'info'
+    );
+  } catch (err) {
+    if (window.showAppAlert) showAppAlert(err.message, 'Error', 'error');
+  }
+};
 
 /* ── Fetch Clubs and Member Counts from Flask Backend ────────── */
 async function loadClubsFromBackend() {
@@ -21,6 +49,10 @@ async function loadClubsFromBackend() {
       fetch('http://localhost:5000/api/clubs'),
       fetch('http://localhost:5000/api/member-counts')
     ]);
+    if (window.AppState && AppState.getFollowedClubIds) {
+      const fids = await AppState.getFollowedClubIds();
+      followedClubIds = new Set(fids);
+    }
     
     if (!response.ok) {
       throw new Error('Failed to fetch clubs from backend');
@@ -68,7 +100,7 @@ function updateGridCountBadge(count) {
   });
 }
 
-/* ── Club Logo Helper ────────────────────────────────────────── */
+/* ── Organization Logo Helper ────────────────────────────────────────── */
 function getClubLogoHTML(c, sizeClass = '', inlineStyle = '') {
   const initials = (c.acronym || c.name || 'CO').substring(0, 2).toUpperCase();
   if (c.logo && (c.logo.includes('.') || c.logo.startsWith('data:'))) {
@@ -87,18 +119,17 @@ function renderGrid(data) {
   if (!data || data.length === 0) {
     container.innerHTML = `
       <div class="empty-state" style="grid-column:1/-1;">
-        <i data-lucide="search-x"></i>
-        <div class="empty-state-title">No clubs found</div>
+        <i class="bi bi-search"></i>
+        <div class="empty-state-title">No organizations found</div>
         <div class="empty-state-text">Try a different search term or category.</div>
       </div>`;
-    if (window.lucide) lucide.createIcons();
     return;
   }
   container.innerHTML = data.map(c => {
     const status = (c.status || 'Active').trim();
     const isActive = status.toLowerCase() === 'active';
     return `
-      <a href="club-profile.html?id=${c.id}" class="club-card" style="text-decoration:none;">
+      <div class="club-card" onclick="window.location.href='club-profile.html?id=${c.id}'" style="cursor:pointer;">
         <div class="club-card-head">
           ${getClubLogoHTML(c)}
           <div class="club-meta">
@@ -108,20 +139,26 @@ function renderGrid(data) {
         </div>
         <div class="club-desc">${c.description || 'No description provided.'}</div>
         <div style="font-size:12px;color:var(--color-text-secondary);display:flex;align-items:center;gap:6px;">
-          <i data-lucide="crown" style="width:13px;height:13px;color:#f59e0b;"></i>
+          <i class="bi bi-award" style="font-size:13px;color:#f59e0b;"></i>
           <span>President: <strong style="color:var(--color-text-primary);">${c.president || c.president_name || 'Unassigned'}</strong></span>
         </div>
         <div class="club-stats">
           <div class="club-stat"><div class="club-stat-val">${c.member_count ?? 0}</div><div class="club-stat-lbl">Members</div></div>
           <div class="club-stat"><div class="club-stat-val">${c.events ?? 0}</div><div class="club-stat-lbl">Events</div></div>
-          <div class="club-stat" style="margin-left:auto;">
-            <span class="badge ${isActive ? 'badge-green' : 'badge-red'}">${status}</span>
+          <div class="club-stat" style="margin-left:auto;display:flex;align-items:center;gap:6px;">
+            ${isNonAdminUser() ? `
+              <button type="button" class="btn btn-sm ${followedClubIds.has(c.id) ? 'btn-primary' : 'btn-secondary'}"
+                onclick="handleToggleFollowDir(event, ${c.id}, this)"
+                title="${followedClubIds.has(c.id) ? 'Unfollow organization' : 'Follow for notifications'}">
+                <i class="bi ${followedClubIds.has(c.id) ? 'bi-bell-fill' : 'bi-bell'}"></i>
+                ${followedClubIds.has(c.id) ? 'Following' : 'Follow'}
+              </button>
+            ` : `<span class="badge ${isActive ? 'badge-green' : 'badge-red'}">${status}</span>`}
           </div>
         </div>
-      </a>
+      </div>
     `;
   }).join('');
-  if (window.lucide) lucide.createIcons();
 }
 
 /* ── Render Club Table ───────────────────────────────────────── */
@@ -149,7 +186,6 @@ function renderTable(data) {
       <td><span class="badge ${((c.status || 'Active').toLowerCase() === 'active') ? 'badge-green' : 'badge-red'}">${c.status || 'Active'}</span></td>
     </tr>
   `).join('');
-  if (window.lucide) lucide.createIcons();
 }
 
 /* ── Filter Logic ────────────────────────────────────────────── */
@@ -174,7 +210,7 @@ function filterClubs() {
   if (countEl) countEl.textContent = globalClubs.length;
 }
 
-/* ── Handle Add Club Form Submission ─────────────────────────── */
+/* ── Handle Add Organization Form Submission ─────────────────────────── */
 /* ── Auth Header Helper ──────────────────────────────────────── */
 function withAuth(extra = {}) {
   let token = null;
@@ -182,7 +218,7 @@ function withAuth(extra = {}) {
   return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
 }
 
-/* ── Handle Add Club Modal Submission ────────────────────────── */
+/* ── Handle Add Organization Modal Submission ────────────────────────── */
 function setupAddClubForm() {
   const saveBtn = document.getElementById('btn-save-club');
   if (!saveBtn) return;
@@ -195,7 +231,7 @@ function setupAddClubForm() {
     const acronym = name.substring(0, 4).toUpperCase();
     
     if (!name) {
-      alert('Club name is required.');
+      showAppAlert('Club name is required.');
       return;
     }
 
@@ -230,11 +266,11 @@ function setupAddClubForm() {
         loadClubsFromBackend(); // Instantly refresh grid, table, and counts!
       } else {
         const data = await response.json().catch(() => ({}));
-        alert(data.message || 'Failed to add club.');
+        showAppAlert(data.message || 'Failed to add club.');
       }
     } catch (error) {
       console.error('Error adding club:', error);
-      alert('Could not connect to backend server.');
+      showAppAlert('Could not connect to backend server.');
     }
   });
 }

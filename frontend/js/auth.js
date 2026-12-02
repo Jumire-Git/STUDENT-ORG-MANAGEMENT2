@@ -106,14 +106,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       welcomeName.textContent = user.name.split(' ')[0];
     }
 
-    // 5. Enforce Student Viewer Mode (Hide action buttons globally)
-    if (user.role === 'student') {
-      document.querySelectorAll('.admin-only, .officer-only, #btn-add-club, #btn-create-announcement').forEach(el => {
-        el.style.display = 'none';
-      });
-    }
+    // 5. Enforce Role-Based Visibility across sidebar, data-roles, and action buttons
+    _applyRoleVisibility(user);
 
-    // 6. Wire up user-card logout dropdown
+    // 6. Wire up navbar profile sign-out dropdown
     _attachUserCardDropdown();
 
   } else {
@@ -124,65 +120,107 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // ==========================================
-// USER-CARD LOGOUT DROPDOWN
+// ROLE-BASED UI VISIBILITY
+// ==========================================
+function _applyRoleVisibility(user) {
+  const role = (user?.role || '').toLowerCase();
+  if (!role) return;
+
+  // 1. Hide QR Scanner sidebar link for Student and Faculty
+  if (role === 'student' || role === 'faculty') {
+    document.querySelectorAll('.sidebar-nav a[href*="scanner.html"]').forEach(el => {
+      el.style.display = 'none';
+    });
+  }
+
+  // 2. Enforce data-roles="..." attributes globally
+  document.querySelectorAll('[data-roles]').forEach(el => {
+    const allowed = el.dataset.roles.split(',').map(r => r.trim().toLowerCase());
+    if (!allowed.includes(role)) {
+      el.style.display = 'none';
+    }
+  });
+
+  // 3. Hide role-restricted action buttons
+  if (role === 'student') {
+    document.querySelectorAll('.admin-only, .officer-only, #btn-add-club, #btn-create-announcement, #btn-create-event').forEach(el => {
+      el.style.display = 'none';
+    });
+  } else if (role === 'faculty') {
+    document.querySelectorAll('.admin-only, .officer-only, #btn-add-club, #btn-create-announcement, #btn-create-event').forEach(el => {
+      el.style.display = 'none';
+    });
+  } else if (role === 'officer') {
+    document.querySelectorAll('.admin-only, #btn-add-club').forEach(el => {
+      el.style.display = 'none';
+    });
+  }
+}
+
+// ==========================================
+// NAVBAR PROFILE SIGN-OUT DROPDOWN
 // ==========================================
 function _attachUserCardDropdown() {
-  const userCard = document.querySelector('.user-card');
-  if (!userCard) return;
+  const topbarAvatar = document.querySelector('.topbar-right .avatar.auth-user-avatar');
+  if (!topbarAvatar) return;
 
-  // Remove the stale "switch roles" title
-  userCard.removeAttribute('title');
+  topbarAvatar.setAttribute('title', 'Account');
+  topbarAvatar.setAttribute('role', 'button');
+  topbarAvatar.setAttribute('tabindex', '0');
 
-  const footer = userCard.closest('.sidebar-footer');
-  if (footer) footer.style.position = 'relative';
+  const topbarRight = topbarAvatar.closest('.topbar-right');
+  const user = Auth.getCurrentUser() || {};
+  const name = user.name || 'User';
+  const email = user.email || '';
+  const role = user.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'Member';
 
-  // Build dropdown (once)
-  let dropdown = document.getElementById('user-card-dropdown');
+  let dropdown = document.getElementById('navbar-profile-dropdown');
   if (!dropdown) {
     dropdown = document.createElement('div');
-    dropdown.id = 'user-card-dropdown';
-    dropdown.style.cssText = [
-      'position:absolute', 'bottom:calc(100% + 8px)', 'left:var(--space-4)',
-      'right:var(--space-4)', 'background:var(--color-surface)',
-      'border:1px solid var(--color-border)', 'border-radius:var(--radius-md)',
-      'box-shadow:0 8px 24px rgba(0,0,0,0.4)', 'padding:var(--space-2)',
-      'display:none', 'z-index:200'
-    ].join(';');
+    dropdown.id = 'navbar-profile-dropdown';
+    dropdown.className = 'navbar-profile-dropdown';
     dropdown.innerHTML = `
-      <button id="btn-user-logout" type="button" style="
-        width:100%; display:flex; align-items:center; gap:var(--space-2);
-        padding:var(--space-2) var(--space-3); border-radius:var(--radius-sm);
-        background:none; border:none; color:#f87171; font-size:13px;
-        font-weight:500; cursor:pointer; transition:background 0.15s;
-      " onmouseover="this.style.background='rgba(248,113,113,0.1)'"
-         onmouseout="this.style.background='none'">
-        <i data-lucide="log-out" style="width:14px;height:14px;"></i> Log Out
+      <div class="navbar-profile-header">
+        <div class="navbar-profile-name" id="nav-dd-name"></div>
+        <div class="navbar-profile-email" id="nav-dd-email"></div>
+        <span class="navbar-profile-role" id="nav-dd-role"></span>
+      </div>
+      <button id="btn-user-logout" type="button" class="navbar-profile-signout">
+        <i class="bi bi-box-arrow-right"></i> Sign Out
       </button>
     `;
-    if (footer) footer.appendChild(dropdown);
+    if (topbarRight) topbarRight.appendChild(dropdown);
     else document.body.appendChild(dropdown);
   }
 
-  // Re-render lucide icons inside dropdown
-  if (window.lucide) lucide.createIcons({ nodes: [dropdown] });
+  const nameEl = dropdown.querySelector('#nav-dd-name');
+  const emailEl = dropdown.querySelector('#nav-dd-email');
+  const roleEl = dropdown.querySelector('#nav-dd-role');
+  if (nameEl) nameEl.textContent = name;
+  if (emailEl) emailEl.textContent = email;
+  if (roleEl) roleEl.textContent = role;
 
-  // Toggle dropdown on user-card click
-  userCard.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const visible = dropdown.style.display === 'block';
-    dropdown.style.display = visible ? 'none' : 'block';
-  });
+  if (!topbarAvatar.dataset.dropdownBound) {
+    topbarAvatar.dataset.dropdownBound = 'true';
 
-  // Logout button
-  dropdown.querySelector('#btn-user-logout')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    Auth.logout();
-  });
+    topbarAvatar.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dropdown.classList.toggle('open');
+    });
 
-  // Close on outside click
-  document.addEventListener('click', (e) => {
-    if (!dropdown.contains(e.target) && !userCard.contains(e.target)) {
-      dropdown.style.display = 'none';
-    }
-  });
+    dropdown.querySelector('#btn-user-logout')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Auth.logout();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!dropdown.contains(e.target) && !topbarAvatar.contains(e.target)) {
+        dropdown.classList.remove('open');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') dropdown.classList.remove('open');
+    });
+  }
 }

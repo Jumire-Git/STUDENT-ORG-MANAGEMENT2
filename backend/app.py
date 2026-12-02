@@ -32,7 +32,7 @@ app.register_blueprint(dashboard_bp)
 
 @app.route('/api/health', methods=['GET'])
 def health_check():
-    return jsonify({"status": "success", "message": "Student Org Platform API is running!"}), 200
+    return jsonify({"status": "success", "message": "CampusConnect API is running!"}), 200
 
 
 if __name__ == '__main__':

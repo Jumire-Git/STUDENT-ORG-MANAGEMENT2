@@ -14,13 +14,13 @@ const Dashboard = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const setText = (id, v) => { const el = byId(id); if (el) el.textContent = v; };
-  const icons = () => { if (window.lucide) lucide.createIcons(); };
+  const icons = () => { };
 
   function token() { try { return localStorage.getItem('token'); } catch (e) { return null; } }
   function authHeaders(extra = {}) { const t = token(); return t ? { ...extra, Authorization: `Bearer ${t}` } : extra; }
   function toast(title, msg) {
     if (window.AppState && typeof AppState.showToast === 'function') AppState.showToast(title, msg);
-    else alert(`${title}\n${msg}`);
+    else showAppAlert(`${title}\n${msg}`);
   }
 
   let data = null;            // last /api/dashboard payload
@@ -43,9 +43,9 @@ const Dashboard = (() => {
   }
 
   const ACTIVITY_ICON = {
-    booking_approved: 'check', booking_rejected: 'x', booking_requested: 'calendar-plus',
-    announcement: 'bell', member_joined: 'user-plus', join_request: 'user-plus',
-    event_created: 'ticket', club_created: 'building-2'
+    booking_approved: 'bi-check-lg', booking_rejected: 'bi-x-lg', booking_requested: 'bi-calendar-plus',
+    announcement: 'bi-bell', member_joined: 'bi-person-plus', join_request: 'bi-person-plus',
+    event_created: 'bi-ticket-perforated', club_created: 'bi-building'
   };
 
   /* ── ADMIN / FACULTY layout ────────────────────────────────── */
@@ -60,7 +60,7 @@ const Dashboard = (() => {
     box.innerHTML = list.map(a => `
       <div class="timeline-item">
         <div class="timeline-dot ${a.kind === 'booking_approved' ? 'done' : ''}">
-          <i data-lucide="${ACTIVITY_ICON[a.kind] || 'activity'}"></i>
+          <i class="bi ${ACTIVITY_ICON[a.kind] || 'bi-activity'}"></i>
         </div>
         <div class="timeline-content">
           <div class="timeline-title">${esc(a.message)}</div>
@@ -114,10 +114,10 @@ const Dashboard = (() => {
             ${b.equipment ? `<div style="font-size:11px;color:var(--color-text-muted);">${esc(b.equipment)}</div>` : ''}</td>
         <td><div>${esc(b.date)}</div><div style="font-size:11px;color:var(--color-text-muted);">${esc(b.time)}</div></td>
         <td>${esc(b.purpose)}</td>
-        <td><span class="badge badge-amber"><i data-lucide="clock"></i> Pending</span></td>
+        <td><span class="badge badge-amber"><i class="bi bi-clock"></i> Pending</span></td>
         <td><div style="display:flex;gap:4px;">
-          <button type="button" class="btn btn-sm btn-primary" data-dash="decide" data-id="${b.id}" data-status="Approved"><i data-lucide="check"></i> Approve</button>
-          <button type="button" class="btn btn-sm btn-danger" data-dash="decide" data-id="${b.id}" data-status="Rejected"><i data-lucide="x"></i> Deny</button>
+          <button type="button" class="btn btn-sm btn-primary" data-dash="decide" data-id="${b.id}" data-status="Approved"><i class="bi bi-check-lg"></i> Approve</button>
+          <button type="button" class="btn btn-sm btn-danger" data-dash="decide" data-id="${b.id}" data-status="Rejected"><i class="bi bi-x-lg"></i> Deny</button>
         </div></td>
       </tr>`).join('');
     icons();
@@ -167,13 +167,17 @@ const Dashboard = (() => {
       setText('m-cur-delta', 'Nothing scheduled yet');
     }
 
-    // Card 4: one club at a time
-    const c = d.my_club, val = byId('m-club-value'), delta = byId('m-club-delta');
+    // Card 4: one organization at a time
+    const c = d.my_club, val = byId('m-club-value'), delta = byId('m-club-delta'), iconBox = byId('m-club-icon');
     if (c.state === 'none') {
-      val.textContent = 'No club yet';
-      delta.innerHTML = '<a href="pages/directory.html" style="color:var(--color-accent);font-weight:500;">Join a club →</a>';
+      val.textContent = 'No organization yet';
+      delta.innerHTML = '<a href="pages/directory.html" style="color:var(--color-accent);font-weight:500;">Join an organization →</a>';
     } else {
       val.textContent = c.acronym || c.name;
+      if (iconBox && c.logo && (c.logo.includes('.') || c.logo.startsWith('data:'))) {
+        const src = c.logo.startsWith('data:') ? c.logo : `http://localhost:5000/api/clubs/logo/${encodeURIComponent(c.logo)}`;
+        iconBox.innerHTML = `<img src="${src}" alt="${esc(c.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:10px;display:block;" />`;
+      }
       val.title = c.name;
       delta.textContent = c.state === 'pending' ? 'Join request pending approval' : (c.role || 'Member');
     }
@@ -186,7 +190,7 @@ const Dashboard = (() => {
     if (!box) return;
     if (!list.length) {
       box.innerHTML = `<div style="padding:var(--space-8);text-align:center;font-size:13px;color:var(--color-text-muted);">
-        No upcoming events right now.</div>`;
+        No joined events yet. Join an event on the Events page to see your QR pass here.</div>`;
       return;
     }
     box.innerHTML = list.map(e => `
@@ -199,7 +203,7 @@ const Dashboard = (() => {
             ${esc(e.date)} · ${esc(e.time)}${e.venue ? ' · ' + esc(e.venue) : ''} · ${esc(e.club_acronym || e.club)}
           </div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" data-dash="pass" data-id="${e.id}"><i data-lucide="qr-code"></i> QR Pass</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-dash="pass" data-id="${e.id}"><i class="bi bi-qr-code"></i> QR Pass</button>
       </div>`).join('');
     icons();
   }

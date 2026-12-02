@@ -27,3 +27,10 @@ after submitting, it will now be seen in all request waiting for admin to approv
 
 if everything met. check the gmail and voila meron nang email sayo.
 
+cd backend
+source venv/Scripts/activate
+python app.py
+
+
+cd backend 
+Python seed.py

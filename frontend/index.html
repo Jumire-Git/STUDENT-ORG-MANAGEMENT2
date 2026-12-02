@@ -3,10 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard — Student Organization Platform</title>
-  <meta name="description" content="Central dashboard for the Student Organization Management Platform — manage clubs, facilities, and events." />
+  <title>Dashboard — CampusConnect</title>
+  <meta name="description" content="Central dashboard for the CampusConnect — manage clubs, facilities, and events." />
   <link rel="stylesheet" href="css/style.css" />
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <link rel="icon" type="image/jpeg" href="assets/qcu-logo.jpg" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+  <script>
+    (function(){try{var u=JSON.parse(localStorage.getItem('currentUser'));if(u&&u.role)document.documentElement.dataset.role=u.role.toLowerCase();if(localStorage.getItem('campusconnect_sidebar_collapsed')==='true')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();
+  </script>
 </head>
 <body>
 <div class="app-shell">
@@ -14,64 +18,51 @@
   <!-- Sidebar -->
   <aside class="sidebar">
     <div class="sidebar-brand">
-      <div class="sidebar-brand-icon">
-        <i data-lucide="graduation-cap" style="width:18px;height:18px;"></i>
-      </div>
+      <img src="assets/qcu-logo.jpg" alt="QCU Logo" class="sidebar-brand-logo" />
       <div>
-        <div class="sidebar-brand-name">Student Org</div>
-        <div class="sidebar-brand-sub">Management Platform</div>
+        <div class="sidebar-brand-name">CampusConnect</div>
+        <div class="sidebar-brand-sub">Quezon City University</div>
       </div>
     </div>
 
     <nav class="sidebar-nav">
-      <div class="nav-section-label">Overview</div>
       <a href="index.html" class="nav-item active">
-        <i data-lucide="layout-dashboard"></i> Dashboard
+        <i class="bi bi-grid-1x2"></i> Dashboard
       </a>
 
-      <div class="nav-section-label">Subsystems</div>
       <a href="pages/directory.html" class="nav-item">
-        <i data-lucide="users"></i> Directory
+        <i class="bi bi-people"></i> Directory
       </a>
       <a href="pages/booking.html" class="nav-item">
-        <i data-lucide="calendar-check"></i> Facility Booking
+        <i class="bi bi-calendar-check"></i> Facility Booking
       </a>
       <a href="pages/events.html" class="nav-item">
-        <i data-lucide="ticket"></i> Events
+        <i class="bi bi-ticket-perforated"></i> Events
       </a>
       <a href="pages/scanner.html" class="nav-item">
-        <i data-lucide="scan-line"></i> QR Scanner
+        <i class="bi bi-qr-code-scan"></i> QR Scanner
       </a>
 
     </nav>
 
-    <div class="sidebar-footer">
-      <div class="user-card" title="Click to switch roles or log out">
-        <div class="avatar auth-user-avatar">JM</div>
-        <div class="user-info">
-          <div class="user-name auth-user-name">Juan Miguel R.</div>
-          <div class="user-role auth-user-role">Admin</div>
-        </div>
-        <i data-lucide="chevron-up" style="width:14px;height:14px;color:var(--color-text-muted);"></i>
-      </div>
-    </div>
   </aside>
 
   <!-- Main -->
   <div class="main">
     <header class="topbar">
       <div class="topbar-left">
+        <button type="button" class="icon-btn sidebar-toggle-btn" id="btn-sidebar-toggle" title="Toggle sidebar" aria-label="Toggle sidebar"><i class="bi bi-list"></i></button>
         <span class="page-title">Dashboard</span>
       </div>
       <div class="topbar-right">
 
         <button class="icon-btn" id="btn-search" title="Search">
-          <i data-lucide="search"></i>
+          <i class="bi bi-search"></i>
         </button>
         <button class="icon-btn" id="btn-notifications" title="Notifications">
-          <i data-lucide="bell"></i>
+          <i class="bi bi-bell"></i>
         </button>
-        <div class="avatar auth-user-avatar">JM</div>
+        <div class="avatar auth-user-avatar"></div>
       </div>
     </header>
 
@@ -80,7 +71,7 @@
       <!-- Welcome -->
       <div style="margin-bottom:var(--space-8);">
         <h1 style="font-size:20px;font-weight:700;color:var(--color-text-primary);margin-bottom:4px;">
-          Good day, <span id="welcome-user-name" class="auth-user-name">Juan Miguel</span>
+          Good day, <span id="welcome-user-name" class="auth-user-name"></span>
         </h1>
         <p style="font-size:13px;color:var(--color-text-secondary);" id="welcome-role-desc">
           Here's what's happening across all three subsystems today.
@@ -96,8 +87,8 @@
       <div class="grid-4" style="margin-bottom:var(--space-8);">
         <div class="stat-card stat-card-blue">
           <div class="stat-header">
-            <span class="stat-label">Active Clubs</span>
-            <div class="stat-icon stat-icon-blue"><i data-lucide="users"></i></div>
+            <span class="stat-label">Active Organizations</span>
+            <div class="stat-icon stat-icon-blue"><i class="bi bi-people"></i></div>
           </div>
           <div class="stat-value stat-value-blue" id="dash-stat-clubs">0</div>
           <div class="stat-delta">Registered campus orgs</div>
@@ -105,7 +96,7 @@
         <div class="stat-card stat-card-amber">
           <div class="stat-header">
             <span class="stat-label">Pending Bookings</span>
-            <div class="stat-icon stat-icon-amber"><i data-lucide="clock"></i></div>
+            <div class="stat-icon stat-icon-amber"><i class="bi bi-clock"></i></div>
           </div>
           <div class="stat-value stat-value-amber" id="dash-stat-bookings">0</div>
           <div class="stat-delta">Awaiting admin review</div>
@@ -113,7 +104,7 @@
         <div class="stat-card stat-card-green">
           <div class="stat-header">
             <span class="stat-label">Upcoming Events</span>
-            <div class="stat-icon stat-icon-green"><i data-lucide="calendar"></i></div>
+            <div class="stat-icon stat-icon-green"><i class="bi bi-calendar-event"></i></div>
           </div>
           <div class="stat-value stat-value-green" id="dash-stat-events">0</div>
           <div class="stat-delta">Next 30 days</div>
@@ -121,122 +112,15 @@
         <div class="stat-card stat-card-red">
           <div class="stat-header">
             <span class="stat-label">Total Members</span>
-            <div class="stat-icon stat-icon-red"><i data-lucide="user-check"></i></div>
+            <div class="stat-icon stat-icon-red"><i class="bi bi-person-check"></i></div>
           </div>
           <div class="stat-value stat-value-red" id="dash-stat-members">0</div>
           <div class="stat-delta">Across all organizations</div>
         </div>
       </div>
 
-      <!-- Middle Row -->
-      <div class="grid-2" style="margin-bottom:var(--space-8);">
-
-        <!-- Recent Activity -->
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <div class="card-title">Recent Activity</div>
-              <div class="card-subtitle">Platform-wide activity log</div>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-activity-all" data-dash="toggle-activity">View all</button>
-          </div>
-          <div class="card-body" style="padding:var(--space-5);">
-            <div class="timeline" id="activity-timeline"></div>
-          </div>
-        </div>
-
-        <!-- Subsystem Status -->
-        <div style="display:flex;flex-direction:column;gap:var(--space-4);">
-          <!-- Subsystem Cards -->
-          <a href="pages/directory.html" class="card" style="padding:var(--space-5);display:flex;gap:var(--space-4);align-items:center;transition:box-shadow var(--transition),border-color var(--transition);" onmouseover="this.style.boxShadow='var(--shadow-sm)'" onmouseout="this.style.boxShadow=''">
-            <div class="stat-icon stat-icon-blue" style="width:40px;height:40px;border-radius:var(--radius-md);">
-              <i data-lucide="users" style="width:20px;height:20px;"></i>
-            </div>
-            <div style="flex:1;">
-              <div style="font-size:13px;font-weight:600;color:var(--color-text-primary);margin-bottom:2px;">Membership &amp; Directory</div>
-              <div style="font-size:12px;color:var(--color-text-muted);" id="sub-dir-text">…</div>
-              <div class="progress-bar" style="margin-top:var(--space-2);" title="Share of clubs that have a President">
-                <div class="progress-fill" id="sub-dir-bar" style="width:0%;"></div>
-              </div>
-            </div>
-            <i data-lucide="chevron-right" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
-          </a>
-
-          <a href="pages/booking.html" class="card" style="padding:var(--space-5);display:flex;gap:var(--space-4);align-items:center;transition:box-shadow var(--transition);" onmouseover="this.style.boxShadow='var(--shadow-sm)'" onmouseout="this.style.boxShadow=''">
-            <div class="stat-icon stat-icon-amber" style="width:40px;height:40px;border-radius:var(--radius-md);">
-              <i data-lucide="calendar-check" style="width:20px;height:20px;"></i>
-            </div>
-            <div style="flex:1;">
-              <div style="font-size:13px;font-weight:600;color:var(--color-text-primary);margin-bottom:2px;">Facility Booking</div>
-              <div style="font-size:12px;color:var(--color-text-muted);" id="sub-book-text">…</div>
-              <div class="progress-bar" style="margin-top:var(--space-2);" title="Share of booking requests already decided">
-                <div class="progress-fill" id="sub-book-bar" style="width:0%;background:#d97706;"></div>
-              </div>
-            </div>
-            <i data-lucide="chevron-right" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
-          </a>
-
-          <a href="pages/events.html" class="card" style="padding:var(--space-5);display:flex;gap:var(--space-4);align-items:center;transition:box-shadow var(--transition);" onmouseover="this.style.boxShadow='var(--shadow-sm)'" onmouseout="this.style.boxShadow=''">
-            <div class="stat-icon stat-icon-green" style="width:40px;height:40px;border-radius:var(--radius-md);">
-              <i data-lucide="ticket" style="width:20px;height:20px;"></i>
-            </div>
-            <div style="flex:1;">
-              <div style="font-size:13px;font-weight:600;color:var(--color-text-primary);margin-bottom:2px;">Event Scheduler &amp; QR Attendance</div>
-              <div style="font-size:12px;color:var(--color-text-muted);" id="sub-evt-text">…</div>
-              <div class="progress-bar" style="margin-top:var(--space-2);" title="Average attendance vs seat capacity (events already held)">
-                <div class="progress-fill" id="sub-evt-bar" style="width:0%;background:#166534;"></div>
-              </div>
-            </div>
-            <i data-lucide="chevron-right" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
-          </a>
-
-          <!-- Quick Actions -->
-          <div class="card">
-            <div class="card-header">
-              <div class="card-title">Quick Actions</div>
-            </div>
-            <div class="card-body" style="display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-4);">
-              <a href="pages/directory.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="admin">
-                <i data-lucide="plus-circle"></i> New Club / Organization
-              </a>
-              <a href="pages/booking.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="admin,officer">
-                <i data-lucide="calendar-plus"></i> Request Facility Booking
-              </a>
-              <a href="pages/events.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="admin,officer">
-                <i data-lucide="calendar-plus-2"></i> Create Event
-              </a>
-              <a href="pages/scanner.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="admin,officer,faculty">
-                <i data-lucide="scan-line"></i> Open QR Scanner
-              </a>
-              <a href="pages/events.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="student">
-                <i data-lucide="ticket"></i> View My QR Event Passes
-              </a>
-              <a href="pages/directory.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="student">
-                <i data-lucide="compass"></i> Explore Campus Organizations
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Campus Announcements Card (lives in whichever layout is showing) -->
-      <div id="dash-ann-admin-slot">
-        <div class="card" id="dash-ann-card" style="margin-top:var(--space-6);">
-          <div class="card-header">
-            <div>
-              <div class="card-title">Campus Announcements</div>
-              <div class="card-subtitle">Public updates from student organizations</div>
-            </div>
-            <i data-lucide="megaphone" style="color:var(--color-accent);width:20px;height:20px;"></i>
-          </div>
-          <div class="card-body" style="padding:var(--space-5);" id="dashboard-announcements-list">
-            <!-- Dynamically loaded by announcements.js -->
-          </div>
-        </div>
-      </div>
-
       <!-- Pending Approvals Table (Admin & Faculty Only) -->
-      <div class="card" id="dash-approvals" data-roles="admin,faculty" style="margin-top:var(--space-6);">
+      <div class="card" id="dash-approvals" data-roles="admin,faculty" style="margin-bottom:var(--space-8);">
         <div class="card-header">
           <div>
             <div class="card-title">Pending Booking Approvals</div>
@@ -248,7 +132,7 @@
           <table>
             <thead>
               <tr>
-                <th>Club / Requester</th>
+                <th>Organization / Requester</th>
                 <th>Venue / Equipment</th>
                 <th>Date &amp; Time</th>
                 <th>Purpose</th>
@@ -263,6 +147,70 @@
         </div>
       </div>
 
+      <!-- Middle Row -->
+      <div class="grid-2" style="margin-bottom:var(--space-8);align-items:start;">
+
+        <!-- Left Column: Campus Announcements -->
+        <div id="dash-ann-admin-slot">
+          <div class="card" id="dash-ann-card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Campus Announcements</div>
+                <div class="card-subtitle">Public updates from student organizations</div>
+              </div>
+              <i class="bi bi-megaphone" style="color:var(--color-accent);font-size:20px;"></i>
+            </div>
+            <div class="card-body" style="padding:var(--space-5);" id="dashboard-announcements-list">
+              <!-- Dynamically loaded by announcements.js -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Quick Actions -->
+        <div style="display:flex;flex-direction:column;gap:var(--space-4);">
+          <!-- Quick Actions -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Quick Actions</div>
+            </div>
+            <div class="card-body" style="display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-4);">
+              <a href="pages/directory.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="admin">
+                <i class="bi bi-plus-circle"></i> New Organization
+              </a>
+              <a href="pages/booking.html" class="btn btn-secondary" style="justify-content:flex-start;">
+                <i class="bi bi-calendar-plus"></i> Request Facility Booking
+              </a>
+              <a href="pages/events.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="admin,officer">
+                <i class="bi bi-calendar-plus"></i> Create Event
+              </a>
+              <a href="pages/scanner.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="admin,officer,faculty">
+                <i class="bi bi-qr-code-scan"></i> Open QR Scanner
+              </a>
+              <a href="pages/events.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="student">
+                <i class="bi bi-ticket-perforated"></i> View My QR Event Passes
+              </a>
+              <a href="pages/directory.html" class="btn btn-secondary" style="justify-content:flex-start;" data-roles="student">
+                <i class="bi bi-compass"></i> Explore Campus Organizations
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Activity (Full-Width Bottom) -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Recent Activity</div>
+            <div class="card-subtitle">Platform-wide activity log</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-activity-all" data-dash="toggle-activity">View all</button>
+        </div>
+        <div class="card-body" style="padding:var(--space-5);">
+          <div class="timeline" id="activity-timeline"></div>
+        </div>
+      </div>
+
       </div><!-- end ADMIN / FACULTY layout -->
 
       <!-- ══ MEMBER LAYOUT: president, secretary, student (live data) ══ -->
@@ -271,8 +219,8 @@
         <div class="grid-4" style="margin-bottom:var(--space-8);">
           <div class="stat-card stat-card-blue">
             <div class="stat-header">
-              <span class="stat-label">Active Clubs</span>
-              <div class="stat-icon stat-icon-blue"><i data-lucide="users"></i></div>
+              <span class="stat-label">Active Organizations</span>
+              <div class="stat-icon stat-icon-blue"><i class="bi bi-people"></i></div>
             </div>
             <div class="stat-value stat-value-blue" id="m-stat-clubs">0</div>
             <div class="stat-delta">Registered campus orgs</div>
@@ -280,7 +228,7 @@
           <div class="stat-card stat-card-green">
             <div class="stat-header">
               <span class="stat-label">Upcoming Events</span>
-              <div class="stat-icon stat-icon-green"><i data-lucide="calendar"></i></div>
+              <div class="stat-icon stat-icon-green"><i class="bi bi-calendar-event"></i></div>
             </div>
             <div class="stat-value stat-value-green" id="m-stat-events">0</div>
             <div class="stat-delta">Next 30 days</div>
@@ -288,15 +236,15 @@
           <div class="stat-card stat-card-amber">
             <div class="stat-header">
               <span class="stat-label" id="m-cur-label">Next Event</span>
-              <div class="stat-icon stat-icon-amber"><i data-lucide="calendar-clock"></i></div>
+              <div class="stat-icon stat-icon-amber"><i class="bi bi-calendar2-week"></i></div>
             </div>
             <div class="stat-value stat-value-amber" id="m-cur-value" style="font-size:18px;line-height:1.3;">…</div>
             <div class="stat-delta" id="m-cur-delta">&nbsp;</div>
           </div>
           <div class="stat-card stat-card-red">
             <div class="stat-header">
-              <span class="stat-label">My Club</span>
-              <div class="stat-icon stat-icon-red"><i data-lucide="user-check"></i></div>
+              <span class="stat-label">My Organization</span>
+              <div class="stat-icon stat-icon-red" id="m-club-icon" style="width:44px;height:44px;border-radius:10px;overflow:hidden;"><i class="bi bi-person-check"></i></div>
             </div>
             <div class="stat-value stat-value-red" id="m-club-value" style="font-size:18px;line-height:1.3;">…</div>
             <div class="stat-delta" id="m-club-delta">&nbsp;</div>
@@ -328,11 +276,11 @@
   <div class="modal">
     <div class="modal-header">
       <span class="modal-title">QR Event Pass</span>
-      <button type="button" class="icon-btn" data-dash="close-pass"><i data-lucide="x"></i></button>
+      <button type="button" class="icon-btn" data-dash="close-pass"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="modal-body" style="display:flex;flex-direction:column;align-items:center;gap:var(--space-5);">
       <div class="notice notice-blue" style="width:100%;">
-        <i data-lucide="info"></i>
+        <i class="bi bi-info-circle"></i>
         <div class="notice-text"><strong>Digital Pass:</strong> Present this QR pass at the entrance scanner for attendance verification.</div>
       </div>
       <div style="border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:var(--space-6);display:flex;flex-direction:column;align-items:center;gap:var(--space-3);">
@@ -344,7 +292,7 @@
         </div>
       </div>
       <div style="display:flex;gap:var(--space-3);width:100%;">
-        <button type="button" class="btn btn-secondary" style="flex:1;justify-content:center;" data-dash="download-pass"><i data-lucide="download"></i> Download PNG</button>
+        <button type="button" class="btn btn-secondary" style="flex:1;justify-content:center;" data-dash="download-pass"><i class="bi bi-download"></i> Download PNG</button>
       </div>
     </div>
   </div>
@@ -357,7 +305,6 @@
 <script src="js/dashboard.js"></script>
 <script>
   document.addEventListener('DOMContentLoaded', async () => {
-      lucide.createIcons();
 
       // Check localStorage first for instant load, then verify with backend session token
       let user = JSON.parse(localStorage.getItem('currentUser'));

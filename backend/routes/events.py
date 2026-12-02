@@ -33,15 +33,36 @@ def ensure_event_columns():
         pass
     conn.close()
 
+def _allowed_club_ids(conn, user):
+    """Returns set of club_ids the user follows or belongs to (Approved). None means Admin (unrestricted)."""
+    if not user or user['role'] == 'admin':
+        return None
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS club_followers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            club_id INTEGER NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, club_id)
+        )
+    ''')
+    followed = {r['club_id'] for r in conn.execute('SELECT club_id FROM club_followers WHERE user_id = ?', (user['id'],)).fetchall()}
+    member_of = {r['club_id'] for r in conn.execute("SELECT club_id FROM club_members WHERE user_id = ? AND status = 'Approved'", (user['id'],)).fetchall()}
+    return followed | member_of
+
 @events_bp.route('/api/events', methods=['GET'])
 def get_events():
-    """Every event, soonest first. Dates come from the saved start_time, with their real year."""
+    """Every event, soonest first. Non-admins only see events from followed clubs + their own approved club."""
     ensure_event_columns()
+    user = current_user()
     conn = get_db_connection()
     try:
+        allowed_clubs = _allowed_club_ids(conn, user)
         today = helpers.campus_now().date()
         events_list = []
         for e in helpers.fetch_events(conn):
+            if allowed_clubs is not None and e["club_id"] not in allowed_clubs:
+                continue
             dt = e["dt"]
             if dt:
                 date_text, time_text = helpers.format_date(dt), helpers.format_time(dt)
@@ -408,9 +429,13 @@ def export_attendance_csv(event_id):
 @events_bp.route('/api/events/past', methods=['GET'])
 def get_past_events():
     """Events dated before today, newest first, with REAL check-in counts and seat capacity."""
+    user = current_user()
     conn = get_db_connection()
     try:
+        allowed_clubs = _allowed_club_ids(conn, user)
         held, _, _ = helpers.split_events(helpers.fetch_events(conn))
+        if allowed_clubs is not None:
+            held = [e for e in held if e["club_id"] in allowed_clubs]
         past_list = [{
             "id": e["id"],
             "name": e["title"],
@@ -423,3 +448,56 @@ def get_past_events():
     finally:
         conn.close()
     return jsonify(past_list), 200
+
+
+# ── Event Registrations (Join Event DB Sync) ──────────────────
+def ensure_event_registrations_table(conn):
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS event_registrations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(event_id, user_id)
+        )
+    ''')
+    conn.commit()
+
+@events_bp.route('/api/events/joined', methods=['GET'])
+def get_joined_events():
+    """Returns list of event IDs the logged-in user has joined."""
+    user = current_user()
+    if not user:
+        return jsonify({"joined_event_ids": []}), 200
+    conn = get_db_connection()
+    try:
+        ensure_event_registrations_table(conn)
+        rows = conn.execute(
+            'SELECT event_id FROM event_registrations WHERE user_id = ?',
+            (user['id'],)
+        ).fetchall()
+        return jsonify({"joined_event_ids": [r['event_id'] for r in rows]}), 200
+    finally:
+        conn.close()
+
+@events_bp.route('/api/events/<int:event_id>/join', methods=['POST'])
+def join_event(event_id):
+    """Persists event registration in SQLite for the logged-in user."""
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Please log in first."}), 401
+    conn = get_db_connection()
+    try:
+        ensure_event_registrations_table(conn)
+        conn.execute(
+            'INSERT OR IGNORE INTO event_registrations (event_id, user_id) VALUES (?, ?)',
+            (event_id, user['id'])
+        )
+        conn.commit()
+        rows = conn.execute(
+            'SELECT event_id FROM event_registrations WHERE user_id = ?',
+            (user['id'],)
+        ).fetchall()
+        return jsonify({"status": "success", "joined_event_ids": [r['event_id'] for r in rows]}), 200
+    finally:
+        conn.close()

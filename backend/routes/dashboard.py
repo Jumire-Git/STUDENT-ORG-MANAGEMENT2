@@ -101,7 +101,17 @@ def _admin_payload(conn, user):
 def _member_payload(conn, user):
     now = helpers.campus_now()
     today = now.date()
-    events = helpers.fetch_events(conn)
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS event_registrations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(event_id, user_id)
+        )
+    ''')
+    joined_ids = {r[0] for r in conn.execute('SELECT event_id FROM event_registrations WHERE user_id = ?', (user['id'],)).fetchall()}
+    events = [e for e in helpers.fetch_events(conn) if e['id'] in joined_ids]
     _, today_events, ahead = helpers.split_events(events, now)
     summary = helpers.summarize_events(events, now)
 
@@ -114,8 +124,10 @@ def _member_payload(conn, user):
 
     m = helpers.active_membership(conn, user['id'])
     if m:
+        logo_row = conn.execute('SELECT logo FROM clubs WHERE id = ?', (m['club_id'],)).fetchone()
         my_club = {"state": 'member' if m['status'] == 'Approved' else 'pending',
                    "club_id": m['club_id'], "name": m['name'], "acronym": m['acronym'],
+                   "logo": logo_row['logo'] if logo_row else None,
                    "role": m['role_in_club']}
     else:
         my_club = {"state": 'none'}

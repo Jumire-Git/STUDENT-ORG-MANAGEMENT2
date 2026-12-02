@@ -32,6 +32,7 @@ def _log_booking_decision(conn, booking_id, status, actor_id=None):
 def get_venues():
     conn = get_db_connection()
     try:
+        ensure_venue_availability_column(conn)
         venues = conn.execute('SELECT * FROM venues').fetchall()
         venues_list = [
             {
@@ -39,7 +40,8 @@ def get_venues():
                 "name": v["name"],
                 "type": v["type"],
                 "capacity": v["capacity"],
-                "approver_email": v["approver_email"]
+                "approver_email": v["approver_email"],
+                "availability": (v["availability"] if "availability" in v.keys() and v["availability"] else "Available")
             }
             for v in venues
         ]
@@ -92,35 +94,25 @@ def get_bookings():
 
     conn = get_db_connection()
     try:
-        if user['role'] == 'admin':
-            # Admin sees ALL campus bookings
-            query = '''
-                SELECT b.id, b.status, b.event_description, b.start_time, b.end_time,
-                       v.name as venue_name, u.name as requester_name, MIN(c.name) as club_name
-                FROM bookings b
-                LEFT JOIN venues v ON b.venue_id = v.id
-                LEFT JOIN users u ON b.user_id = u.id
-                LEFT JOIN club_members cm ON u.id = cm.user_id
-                LEFT JOIN clubs c ON cm.club_id = c.id
-                GROUP BY b.id
-                ORDER BY b.id DESC
-            '''
-            rows = conn.execute(query).fetchall()
-        else:
-            # Presidents, Officers, and Students see ONLY their own bookings history
-            query = '''
-                SELECT b.id, b.status, b.event_description, b.start_time, b.end_time,
-                       v.name as venue_name, u.name as requester_name, MIN(c.name) as club_name
-                FROM bookings b
-                LEFT JOIN venues v ON b.venue_id = v.id
-                LEFT JOIN users u ON b.user_id = u.id
-                LEFT JOIN club_members cm ON u.id = cm.user_id
-                LEFT JOIN clubs c ON cm.club_id = c.id
-                WHERE b.user_id = ?
-                GROUP BY b.id
-                ORDER BY b.id DESC
-            '''
-            rows = conn.execute(query, (user['id'],)).fetchall()
+        try:
+            conn.execute("ALTER TABLE bookings ADD COLUMN equipment TEXT DEFAULT ''")
+            conn.commit()
+        except Exception:
+            pass
+        # Return all campus bookings so every user's Availability Calendar shows all booked slots
+        query = '''
+            SELECT b.id, b.user_id, b.status, b.event_description, b.start_time, b.end_time,
+                   COALESCE(b.equipment, '') as equipment,
+                   v.name as venue_name, u.name as requester_name, MIN(c.name) as club_name
+            FROM bookings b
+            LEFT JOIN venues v ON b.venue_id = v.id
+            LEFT JOIN users u ON b.user_id = u.id
+            LEFT JOIN club_members cm ON u.id = cm.user_id
+            LEFT JOIN clubs c ON cm.club_id = c.id
+            GROUP BY b.id
+            ORDER BY b.id DESC
+        '''
+        rows = conn.execute(query).fetchall()
 
         bookings_list = []
         for r in rows:
@@ -130,6 +122,7 @@ def get_bookings():
 
             bookings_list.append({
                 "id": r["id"],
+                "user_id": r["user_id"],
                 "ref": f"#BK-0{r['id'] + 40}",
                 "club": r["club_name"] or "Campus Club",
                 "requester": r["requester_name"] or "Student Requester",
@@ -138,7 +131,7 @@ def get_bookings():
                 "time": time_str,
                 "purpose": r["event_description"],
                 "status": r["status"],
-                "equipment": "Standard Setup"
+                "equipment": r["equipment"] or "None"
             })
     finally:
         conn.close()
@@ -168,11 +161,17 @@ def create_booking():
         formatted_start = f"{date_val} {start_time}"
         formatted_end = f"{date_val} {end_time}"
 
+        equipment = (data.get('equipment') or '').strip()
+        try:
+            conn.execute("ALTER TABLE bookings ADD COLUMN equipment TEXT DEFAULT ''")
+            conn.commit()
+        except Exception:
+            pass
         cursor = conn.cursor()
         cursor.execute('''
-            INSERT INTO bookings (venue_id, user_id, event_description, start_time, end_time, status)
-            VALUES (?, ?, ?, ?, ?, 'Pending')
-        ''', (venue_id, user_id, purpose, formatted_start, formatted_end))
+            INSERT INTO bookings (venue_id, user_id, event_description, start_time, end_time, status, equipment)
+            VALUES (?, ?, ?, ?, ?, 'Pending', ?)
+        ''', (venue_id, user_id, purpose, formatted_start, formatted_end, equipment))
         
         conn.commit()
         new_id = cursor.lastrowid
@@ -358,3 +357,72 @@ def get_holidays():
         "2027-12-31": {"name": "Last Day of the Year", "type": "Special Non-Working Holiday"}
     }
     return jsonify(holidays), 200
+
+
+# ── Admin Venue & Equipment Management ────────────────────────
+def ensure_venue_availability_column(conn):
+    try:
+        conn.execute("ALTER TABLE venues ADD COLUMN availability TEXT DEFAULT 'Available'")
+        conn.commit()
+    except Exception:
+        pass
+
+@bookings_bp.route('/api/venues', methods=['POST'])
+def create_venue():
+    """Admin-only: add a new venue or equipment item."""
+    user = current_user()
+    if not user or user['role'] != 'admin':
+        return jsonify({"error": "Only administrators can add venues or equipment."}), 403
+
+    data = request.get_json() or {}
+    name = (data.get('name') or '').strip()
+    vtype = (data.get('type') or 'Room').strip()
+    capacity = int(data.get('capacity') or 1)
+    availability = (data.get('availability') or 'Available').strip()
+
+    if not name:
+        return jsonify({"error": "Name is required."}), 400
+    if vtype not in ('Room', 'Space', 'Equipment'):
+        vtype = 'Room'
+    if availability not in ('Available', 'Unavailable'):
+        availability = 'Available'
+
+    conn = get_db_connection()
+    try:
+        ensure_venue_availability_column(conn)
+        cur = conn.execute(
+            "INSERT INTO venues (name, type, capacity, approver_email, availability) VALUES (?, ?, ?, 'faculty@qcu.edu.ph', ?)",
+            (name, vtype, capacity, availability)
+        )
+        conn.commit()
+        return jsonify({"status": "success", "id": cur.lastrowid, "message": f"{name} added successfully!"}), 201
+    finally:
+        conn.close()
+
+@bookings_bp.route('/api/venues/<int:venue_id>', methods=['PUT'])
+def update_venue(venue_id):
+    """Admin-only: edit venue/equipment name, type, capacity, or availability."""
+    user = current_user()
+    if not user or user['role'] != 'admin':
+        return jsonify({"error": "Only administrators can edit venues or equipment."}), 403
+
+    data = request.get_json() or {}
+    name = (data.get('name') or '').strip()
+    vtype = (data.get('type') or 'Room').strip()
+    capacity = int(data.get('capacity') or 1)
+    availability = (data.get('availability') or 'Available').strip()
+
+    if not name:
+        return jsonify({"error": "Name is required."}), 400
+
+    conn = get_db_connection()
+    try:
+        ensure_venue_availability_column(conn)
+        conn.execute(
+            "UPDATE venues SET name = ?, type = ?, capacity = ?, availability = ? WHERE id = ?",
+            (name, vtype, capacity, availability, venue_id)
+        )
+        conn.commit()
+        return jsonify({"status": "success", "message": f"{name} updated successfully!"}), 200
+    finally:
+        conn.close()

@@ -72,8 +72,30 @@ def register():
 
 @auth_bp.route('/api/me', methods=['GET'])
 def me():
-    """Lets the frontend check that its saved token is still valid."""
+    """Lets the frontend check that its saved token is still valid, including approved club membership."""
     user = current_user()
     if not user:
         return jsonify({"error": "Not logged in"}), 401
-    return jsonify({"user": user}), 200
+    user_data = dict(user)
+    conn = get_db_connection()
+    try:
+        row = conn.execute('''
+            SELECT cm.club_id, cm.role_in_club, cm.joined_at, c.name AS club_name
+            FROM club_members cm
+            JOIN clubs c ON cm.club_id = c.id
+            WHERE cm.user_id = ? AND cm.status = 'Approved'
+            LIMIT 1
+        ''', (user['id'],)).fetchone()
+        if row:
+            user_data['club_id'] = row['club_id']
+            user_data['club_name'] = row['club_name']
+            user_data['role_in_club'] = row['role_in_club']
+            user_data['club_joined_at'] = row['joined_at']
+        else:
+            user_data['club_id'] = None
+            user_data['club_name'] = None
+            user_data['role_in_club'] = None
+            user_data['club_joined_at'] = None
+    finally:
+        conn.close()
+    return jsonify({"user": user_data}), 200

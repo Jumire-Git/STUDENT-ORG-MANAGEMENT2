@@ -20,16 +20,46 @@ def ensure_announcement_columns():
 @announcements_bp.route('/api/announcements', methods=['GET'])
 def get_all_announcements():
     ensure_announcement_columns()
+    user = current_user()
     conn = get_db_connection()
     cursor = conn.cursor()
+
+    # Ensure club_followers table exists
     cursor.execute('''
-        SELECT a.*, c.name as club_name, u.name as author_name, u.role as author_global_role
-        FROM announcements a
-        LEFT JOIN clubs c ON a.club_id = c.id
-        LEFT JOIN users u ON a.user_id = u.id
-        WHERE a.visibility = 'public'
-        ORDER BY a.created_at DESC
+        CREATE TABLE IF NOT EXISTS club_followers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            club_id INTEGER NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, club_id)
+        )
     ''')
+
+    if user and user['role'] != 'admin':
+        # Non-admins only see public announcements from followed clubs + their own approved club
+        cursor.execute('''
+            SELECT a.*, c.name as club_name, u.name as author_name, u.role as author_global_role
+            FROM announcements a
+            LEFT JOIN clubs c ON a.club_id = c.id
+            LEFT JOIN users u ON a.user_id = u.id
+            WHERE a.visibility = 'public'
+              AND (
+                a.club_id IN (SELECT club_id FROM club_followers WHERE user_id = ?)
+                OR a.club_id IN (SELECT club_id FROM club_members WHERE user_id = ? AND status = 'Approved')
+              )
+            ORDER BY a.created_at DESC
+        ''', (user['id'], user['id']))
+    else:
+        # Admin (or unauthenticated fallback) sees all public announcements
+        cursor.execute('''
+            SELECT a.*, c.name as club_name, u.name as author_name, u.role as author_global_role
+            FROM announcements a
+            LEFT JOIN clubs c ON a.club_id = c.id
+            LEFT JOIN users u ON a.user_id = u.id
+            WHERE a.visibility = 'public'
+            ORDER BY a.created_at DESC
+        ''')
+
     rows = cursor.fetchall()
     conn.close()
     return jsonify([dict(row) for row in rows]), 200

@@ -3,10 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Directory — Student Organization Platform</title>
+  <title>Directory — CampusConnect</title>
   <meta name="description" content="Browse and manage all student councils, organizations, and campus groups." />
   <link rel="stylesheet" href="../css/style.css" />
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <link rel="icon" type="image/jpeg" href="../assets/qcu-logo.jpg" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+  <script>
+    (function(){try{var u=JSON.parse(localStorage.getItem('currentUser'));if(u&&u.role)document.documentElement.dataset.role=u.role.toLowerCase();if(localStorage.getItem('campusconnect_sidebar_collapsed')==='true')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();
+  </script>
 </head>
 <body>
 <div class="app-shell">
@@ -14,50 +18,36 @@
   <!-- Sidebar -->
   <aside class="sidebar">
     <div class="sidebar-brand">
-      <div class="sidebar-brand-icon">
-        <i data-lucide="graduation-cap" style="width:18px;height:18px;"></i>
-      </div>
+      <img src="../assets/qcu-logo.jpg" alt="QCU Logo" class="sidebar-brand-logo" />
       <div>
-        <div class="sidebar-brand-name">Student Org</div>
-        <div class="sidebar-brand-sub">Management Platform</div>
+        <div class="sidebar-brand-name">CampusConnect</div>
+        <div class="sidebar-brand-sub">Quezon City University</div>
       </div>
     </div>
     <nav class="sidebar-nav">
-      <div class="nav-section-label">Overview</div>
-      <a href="../index.html" class="nav-item"><i data-lucide="layout-dashboard"></i> Dashboard</a>
-      <div class="nav-section-label">Subsystems</div>
-      <a href="directory.html" class="nav-item active"><i data-lucide="users"></i> Directory</a>
-      <a href="booking.html" class="nav-item"><i data-lucide="calendar-check"></i> Facility Booking</a>
-      <a href="events.html" class="nav-item"><i data-lucide="ticket"></i> Events</a>
-      <a href="scanner.html" class="nav-item"><i data-lucide="scan-line"></i> QR Scanner</a>
+      <a href="../index.html" class="nav-item"><i class="bi bi-grid-1x2"></i> Dashboard</a>
+      <a href="directory.html" class="nav-item active"><i class="bi bi-people"></i> Directory</a>
+      <a href="booking.html" class="nav-item"><i class="bi bi-calendar-check"></i> Facility Booking</a>
+      <a href="events.html" class="nav-item"><i class="bi bi-ticket-perforated"></i> Events</a>
+      <a href="scanner.html" class="nav-item"><i class="bi bi-qr-code-scan"></i> QR Scanner</a>
     </nav>
-    <div class="sidebar-footer">
-      <div class="user-card" title="Click to switch roles or log out">
-        <div class="avatar auth-user-avatar">JM</div>
-        <div class="user-info">
-          <div class="user-name auth-user-name">Juan Miguel R.</div>
-          <div class="user-role auth-user-role">Admin</div>
-        </div>
-        <i data-lucide="chevron-up" style="width:14px;height:14px;color:var(--color-text-muted);"></i>
-      </div>
-    </div>
   </aside>
 
   <!-- Main -->
   <div class="main">
     <header class="topbar">
       <div class="topbar-left">
+        <button type="button" class="icon-btn sidebar-toggle-btn" id="btn-sidebar-toggle" title="Toggle sidebar" aria-label="Toggle sidebar"><i class="bi bi-list"></i></button>
         <div class="breadcrumb">
           <a href="../index.html">Home</a>
-          <i data-lucide="chevron-right"></i>
+          <i class="bi bi-chevron-right"></i>
           <span>Directory</span>
         </div>
       </div>
       <div class="topbar-right">
-
-        <button class="icon-btn" title="Search"><i data-lucide="search"></i></button>
-        <button class="icon-btn" title="Notifications"><i data-lucide="bell"></i></button>
-        <div class="avatar auth-user-avatar">JM</div>
+        <button type="button" class="icon-btn" id="btn-search" title="Search"><i class="bi bi-search"></i></button>
+        <button type="button" class="icon-btn" id="btn-notifications" title="Notifications"><i class="bi bi-bell"></i></button>
+        <div class="avatar auth-user-avatar"></div>
       </div>
     </header>
 
@@ -69,10 +59,10 @@
         </div>
         <div style="display:flex;gap:var(--space-2);">
           <button class="btn btn-secondary" onclick="openModal('modal-announce')" data-roles="admin,officer">
-            <i data-lucide="megaphone"></i> Post Announcement
+            <i class="bi bi-megaphone"></i> Post Announcement
           </button>
           <button class="btn btn-primary" id="btn-add-club" onclick="openModal('modal-add-club')" data-roles="admin">
-            <i data-lucide="plus"></i> Add Club
+            <i class="bi bi-plus-lg"></i> Add Organization
           </button>
         </div>
       </div>
@@ -81,35 +71,27 @@
       <div class="card" style="margin-bottom:var(--space-6);padding:var(--space-4);">
         <div style="display:flex;gap:var(--space-4);align-items:center;flex-wrap:wrap;">
           <div class="input-group" style="flex:1;min-width:200px;">
-            <span class="input-icon"><i data-lucide="search"></i></span>
-            <input id="search-clubs" class="form-control" type="text" placeholder="Search clubs or officers…" oninput="filterClubs()" />
+            <span class="input-icon"><i class="bi bi-search"></i></span>
+            <input id="search-clubs" class="form-control" type="text" placeholder="Search organizations or officers…" oninput="filterClubs()" />
           </div>
-          <select id="filter-type" class="form-control" style="width:180px;" onchange="filterClubs()">
+          <select id="filter-type" class="form-control" style="width:200px;" onchange="filterClubs()">
             <option value="">All Categories</option>
             <option value="Academic">Academic</option>
-            <option value="Cultural">Cultural</option>
-            <option value="Service">Service</option>
-            <option value="Sports">Sports</option>
-            <option value="Technical">Technical</option>
+            <option value="Non-Academic">Non-Academic</option>
           </select>
-          <div style="display:flex;gap:10px;align-items:center;">
-            <span class="badge" id="badge-total-clubs"> 0 Total</span>
-            <span class="badge badge-green" id="badge-active-clubs"> 0 Active</span>
-            <span class="badge badge-red" id="badge-inactive-clubs"> 0 Inactive</span>
-          </div>
         </div>
       </div>
 
       <!-- Tabs -->
       <div class="tabs">
         <button class="tab active" onclick="switchTab(this,'tab-grid')" id="tab-grid-btn">
-          <i data-lucide="layout-grid"></i> Grid View <span class="tab-count">24</span>
+          <i class="bi bi-grid"></i> Grid View <span class="tab-count">24</span>
         </button>
         <button class="tab" onclick="switchTab(this,'tab-table')" id="tab-table-btn">
-          <i data-lucide="table"></i> List View
+          <i class="bi bi-table"></i> List View
         </button>
         <button class="tab" onclick="switchTab(this,'tab-announcements')" id="tab-ann-btn">
-          <i data-lucide="megaphone"></i> Announcements <span class="ann-count-badge" id="ann-tab-count">5</span>
+          <i class="bi bi-megaphone"></i> Announcements <span class="ann-count-badge" id="ann-tab-count">5</span>
         </button>
       </div>
 
@@ -151,16 +133,16 @@
   </div><!-- end main -->
 </div><!-- end app-shell -->
 
-<!-- Modal: Add Club -->
+<!-- Modal: Add Organization -->
 <div class="modal-overlay" id="modal-add-club">
   <div class="modal">
     <div class="modal-header">
       <span class="modal-title">Add New Club</span>
-      <button class="icon-btn" onclick="closeModal('modal-add-club')"><i data-lucide="x"></i></button>
+      <button class="icon-btn" onclick="closeModal('modal-add-club')"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
-        <label class="form-label">Club Name</label>
+        <label class="form-label">Organization Name</label>
         <input class="form-control" type="text" id="input-club-name" placeholder="e.g. Computer Science Society" required />
       </div>
       <div class="form-group">
@@ -184,7 +166,7 @@
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="closeModal('modal-add-club')">Cancel</button>
-      <button type="button" class="btn btn-primary" id="btn-save-club"><i data-lucide="save"></i> Save Club</button>
+      <button type="button" class="btn btn-primary" id="btn-save-club"><i class="bi bi-floppy"></i> Save Club</button>
     </div>
   </div>
 </div>
@@ -194,7 +176,7 @@
   <div class="modal">
     <div class="modal-header">
       <span class="modal-title">Post Announcement</span>
-      <button class="icon-btn" onclick="closeModal('modal-announce')"><i data-lucide="x"></i></button>
+      <button class="icon-btn" onclick="closeModal('modal-announce')"><i class="bi bi-x-lg"></i></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -216,7 +198,7 @@
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="closeModal('modal-announce')">Cancel</button>
-      <button type="button" class="btn btn-primary" id="btn-post-announcement"><i data-lucide="send"></i> Post</button>
+      <button type="button" class="btn btn-primary" id="btn-post-announcement"><i class="bi bi-send"></i> Post</button>
     </div>
   </div>
 </div>
@@ -228,7 +210,6 @@
 <script src="../js/directory.js"></script>
 
 <script>
-lucide.createIcons();
 function openModal(id){ document.getElementById(id).classList.add('open'); }
 function closeModal(id){ document.getElementById(id).classList.remove('open'); }
 document.querySelectorAll('.modal-overlay').forEach(el => el.addEventListener('click', e => { if(e.target===el) el.classList.remove('open'); }));

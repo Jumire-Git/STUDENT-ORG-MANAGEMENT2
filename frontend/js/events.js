@@ -31,9 +31,12 @@ async function loadEvents() {
   if (!container) return;
 
   try {
-    const res = await fetch('http://localhost:5000/api/events', {
-      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-    });
+    const [res] = await Promise.all([
+      fetch('http://localhost:5000/api/events', {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+      }),
+      loadJoinedEventsFromDB()
+    ]);
     if (res.ok) {
       cachedEvents = await res.json();
       renderUpcoming(cachedEvents.filter(e => !e.is_past));
@@ -63,11 +66,10 @@ function renderUpcoming(data) {
   if (!data || data.length === 0) {
     container.innerHTML = `
       <div class="empty-state" style="padding:var(--space-8);text-align:center;color:var(--color-text-muted);">
-        <i data-lucide="calendar-x" style="width:32px;height:32px;margin-bottom:8px;"></i>
+        <i class="bi bi-calendar-x" style="font-size:32px;margin-bottom:8px;"></i>
         <div style="font-size:14px;font-weight:600;">No upcoming events</div>
         <div style="font-size:12px;">Create an event to get started.</div>
       </div>`;
-    if (window.lucide) lucide.createIcons();
     return;
   }
 
@@ -101,9 +103,9 @@ function renderUpcoming(data) {
         <div class="event-info">
           <div class="event-name">${e.name}</div>
           <div class="event-meta">
-            <span style="display:flex;align-items:center;gap:4px;"><i data-lucide="clock"></i> ${e.time}</span>
-            <span style="display:flex;align-items:center;gap:4px;"><i data-lucide="map-pin"></i> ${e.venue}</span>
-            <span style="display:flex;align-items:center;gap:4px;"><i data-lucide="users"></i> ${e.registered || 0} checked in</span>
+            <span style="display:flex;align-items:center;gap:4px;"><i class="bi bi-clock"></i> ${e.time}</span>
+            <span style="display:flex;align-items:center;gap:4px;"><i class="bi bi-geo-alt"></i> ${e.venue}</span>
+            <span style="display:flex;align-items:center;gap:4px;"><i class="bi bi-people"></i> ${e.registered || 0} checked in</span>
             <span class="badge ${e.badgeClass || 'badge-blue'}">${e.club}</span>
           </div>
           <div style="margin-top:var(--space-3);display:flex;align-items:center;gap:var(--space-3);">
@@ -112,13 +114,15 @@ function renderUpcoming(data) {
           </div>
         </div>
         <div class="event-actions">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="openQR(${e.id})"><i data-lucide="qr-code"></i> QR Pass</button>
-          ${isOfficerOrAdmin ? `<a href="scanner.html?eventId=${e.id}" class="btn btn-secondary btn-sm"><i data-lucide="scan-line"></i> Door Check-In</a>` : ''}
+          ${getJoinedEventIds().has(e.id)
+            ? `<button type="button" class="btn btn-secondary btn-sm" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0;" onclick="openQR(${e.id})"><i class="bi bi-qr-code"></i> Joined · QR Pass</button>`
+            : `<button type="button" class="btn btn-primary btn-sm" onclick="joinEventAndGenerateQR(${e.id}, this)"><i class="bi bi-calendar-plus"></i> Join Event</button>`
+          }
+          ${isOfficerOrAdmin ? `<a href="scanner.html?eventId=${e.id}" class="btn btn-secondary btn-sm"><i class="bi bi-qr-code-scan"></i> Door Check-In</a>` : ''}
         </div>
       </div>
     `;
   }).join('');
-  if (window.lucide) lucide.createIcons();
 }
 
 /* ── Dynamic Calendar View with Holidays, Booked Events, and Vacancy ── */
@@ -217,7 +221,6 @@ function renderCalendar(events) {
   }
 
   calGrid.innerHTML = daysHTML;
-  if (window.lucide) lucide.createIcons();
 }
 
 /**
@@ -278,7 +281,44 @@ window.openEventInfo = function(eventId) {
 
 
 
-/* ── Open QR Pass Modal ─────────────────────────────────────── */
+let joinedEventIdsSet = new Set();
+
+function getJoinedEventIds() {
+  return joinedEventIdsSet;
+}
+
+async function loadJoinedEventsFromDB() {
+  try {
+    const res = await fetch('http://localhost:5000/api/events/joined', {
+      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      joinedEventIdsSet = new Set(data.joined_event_ids || []);
+    }
+  } catch (e) {}
+}
+
+window.joinEventAndGenerateQR = async function(eventId, btnEl) {
+  const isNew = !joinedEventIdsSet.has(eventId);
+  joinedEventIdsSet.add(eventId);
+  if (btnEl) {
+    btnEl.className = 'btn btn-secondary btn-sm';
+    btnEl.style.cssText = 'background:#f0fdf4;color:#166534;border-color:#bbf7d0;';
+    btnEl.innerHTML = '<i class="bi bi-qr-code"></i> Joined · QR Pass';
+    btnEl.setAttribute('onclick', `openQR(${eventId})`);
+  }
+  try {
+    await fetch(`http://localhost:5000/api/events/${eventId}/join`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+    });
+  } catch (e) {}
+  if (isNew && window.AppState) {
+    AppState.showToast('Joined Event', 'You have joined this event! Your QR pass is ready.', 'success');
+  }
+  window.openQR(eventId);
+};
 window.openQR = function(eventId) {
   const ev = cachedEvents.find(e => e.id === eventId) || cachedEvents[0];
   if (!ev) return;
@@ -389,7 +429,7 @@ function setupEventsForm() {
       const date = dateInput ? dateInput.value : '';
 
       if (!name || !date) {
-        alert('Please fill out the event title and date.');
+        showAppAlert('Please fill out the event title and date.');
         return;
       }
 
@@ -421,11 +461,11 @@ function setupEventsForm() {
           loadEventStats();
           if (window.AppState) AppState.showToast('Event Created', `${name} scheduled successfully and saved to database.`);
         } else {
-          alert('Failed to create event.');
+          showAppAlert('Failed to create event.');
         }
       } catch (err) {
         console.error('Error creating event:', err);
-        alert('Network error while creating event.');
+        showAppAlert('Network error while creating event.');
       }
     });
   }
@@ -470,31 +510,33 @@ function renderPastEventsTable(data) {
   const tbody = document.getElementById('past-events-body');
   if (!tbody) return;
 
+  const user = window.Auth ? Auth.getCurrentUser() : null;
+  const role = (user?.role || '').toLowerCase();
+  const canViewStats = role === 'admin' || role === 'officer';
+  const colSpan = canViewStats ? 6 : 3;
+
   if (!data || data.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--color-text-muted);">No past events recorded.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center;color:var(--color-text-muted);">No past events recorded.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = data.map((e) => {
-    const rate = Math.min(100, Math.round(((e.attended || 0) / (e.capacity || 1)) * 100));
-    const badgeClass = rate >= 85 ? 'badge-green' : rate >= 65 ? 'badge-amber' : 'badge-red';
     return `
       <tr>
         <td><div style="font-weight:500;">${e.name}</div></td>
         <td>${e.club}</td>
         <td>${e.date}</td>
+        ${canViewStats ? `
         <td>${e.capacity}</td>
         <td>${e.attended}</td>
-        <td><span class="badge ${badgeClass}">${rate}%</span></td>
         <td>
           <button type="button" class="btn btn-sm btn-secondary" onclick="exportEventCSV('${e.name}', ${e.attended}, '${e.date}')">
-            <i data-lucide="download"></i> CSV
+            <i class="bi bi-download"></i> CSV
           </button>
-        </td>
+        </td>` : ''}
       </tr>
     `;
   }).join('');
-  if (window.lucide) lucide.createIcons();
 }
 
 
