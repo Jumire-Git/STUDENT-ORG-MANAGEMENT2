@@ -557,6 +557,18 @@ function setupBookingForm() {
   currentUser = getActiveUser();
   // All logged-in users can submit booking requests
 
+  const bookingDateInput = document.getElementById('input-booking-date');
+  if (bookingDateInput) {
+    bookingDateInput.addEventListener('change', () => {
+      const selectedDate = bookingDateInput.value;
+      if (selectedDate && cachedHolidays && cachedHolidays[selectedDate]) {
+        const holiday = cachedHolidays[selectedDate];
+        showAppAlert(`You cannot book on a holiday (${holiday.name}). Please select another date.`, 'Holiday Unavailable', 'error');
+        bookingDateInput.value = '';
+      }
+    });
+  }
+
   let submitBtn = document.getElementById('btn-submit-booking');
   if (!submitBtn) {
     const buttons = document.querySelectorAll('.modal button, button');
@@ -587,6 +599,13 @@ function setupBookingForm() {
       // Disallow booking for today and past dates
       if (dateVal < getTomorrowIso()) {
         showAppAlert('Bookings must be scheduled at least 1 day in advance (today and past dates are disabled).', 'Invalid Date', 'error');
+        return;
+      }
+
+      // Disallow booking on holidays
+      if (cachedHolidays && cachedHolidays[dateVal]) {
+        const holiday = cachedHolidays[dateVal];
+        showAppAlert(`You cannot book on a holiday (${holiday.name}). Please select another date.`, 'Holiday Unavailable', 'error');
         return;
       }
 

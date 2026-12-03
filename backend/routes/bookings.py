@@ -1,4 +1,5 @@
 from flask import Blueprint, jsonify, request
+from datetime import datetime
 from database import get_db_connection
 from mail import send_booking_status_email
 from mail import verify_action_token
@@ -8,6 +9,60 @@ import helpers
 
 
 bookings_bp = Blueprint('bookings', __name__)
+
+PHILIPPINE_HOLIDAYS = {
+    # 2026 Official Philippine Holidays
+    "2026-01-01": {"name": "New Year's Day", "type": "Regular Holiday"},
+    "2026-02-17": {"name": "Chinese New Year", "type": "Special Non-Working Holiday"},
+    "2026-02-25": {"name": "EDSA People Power Revolution Anniversary", "type": "Special Non-Working Holiday"},
+    "2026-04-02": {"name": "Maundy Thursday", "type": "Regular Holiday"},
+    "2026-04-03": {"name": "Good Friday", "type": "Regular Holiday"},
+    "2026-04-04": {"name": "Black Saturday", "type": "Special Non-Working Holiday"},
+    "2026-04-09": {"name": "Araw ng Kagitingan (Day of Valor)", "type": "Regular Holiday"},
+    "2026-05-01": {"name": "Labor Day", "type": "Regular Holiday"},
+    "2026-06-12": {"name": "Independence Day", "type": "Regular Holiday"},
+    "2026-08-21": {"name": "Ninoy Aquino Day", "type": "Special Non-Working Holiday"},
+    "2026-08-31": {"name": "National Heroes Day", "type": "Regular Holiday"},
+    "2026-11-01": {"name": "All Saints' Day", "type": "Special Non-Working Holiday"},
+    "2026-11-30": {"name": "Bonifacio Day", "type": "Regular Holiday"},
+    "2026-12-08": {"name": "Feast of the Immaculate Conception", "type": "Special Non-Working Holiday"},
+    "2026-12-25": {"name": "Christmas Day", "type": "Regular Holiday"},
+    "2026-12-30": {"name": "Rizal Day", "type": "Regular Holiday"},
+    "2026-12-31": {"name": "Last Day of the Year", "type": "Special Non-Working Holiday"},
+
+    # 2027 Official Philippine Holidays
+    "2027-01-01": {"name": "New Year's Day", "type": "Regular Holiday"},
+    "2027-02-06": {"name": "Chinese New Year", "type": "Special Non-Working Holiday"},
+    "2027-02-25": {"name": "EDSA People Power Revolution Anniversary", "type": "Special Non-Working Holiday"},
+    "2027-03-25": {"name": "Maundy Thursday", "type": "Regular Holiday"},
+    "2027-03-26": {"name": "Good Friday", "type": "Regular Holiday"},
+    "2027-03-27": {"name": "Black Saturday", "type": "Special Non-Working Holiday"},
+    "2027-04-09": {"name": "Araw ng Kagitingan (Day of Valor)", "type": "Regular Holiday"},
+    "2027-05-01": {"name": "Labor Day", "type": "Regular Holiday"},
+    "2027-06-12": {"name": "Independence Day", "type": "Regular Holiday"},
+    "2027-08-21": {"name": "Ninoy Aquino Day", "type": "Special Non-Working Holiday"},
+    "2027-08-30": {"name": "National Heroes Day", "type": "Regular Holiday"},
+    "2027-11-01": {"name": "All Saints' Day", "type": "Special Non-Working Holiday"},
+    "2027-11-30": {"name": "Bonifacio Day", "type": "Regular Holiday"},
+    "2027-12-08": {"name": "Feast of the Immaculate Conception", "type": "Special Non-Working Holiday"},
+    "2027-12-25": {"name": "Christmas Day", "type": "Regular Holiday"},
+    "2027-12-30": {"name": "Rizal Day", "type": "Regular Holiday"},
+    "2027-12-31": {"name": "Last Day of the Year", "type": "Special Non-Working Holiday"}
+}
+
+
+def _get_holiday_for_date(date_str):
+    """Return holiday metadata if date_str (YYYY-MM-DD or 'Mon DD, YYYY') falls on a holiday."""
+    if not date_str:
+        return None
+    cleaned = date_str.strip()
+    for fmt in ("%Y-%m-%d", "%b %d, %Y", "%B %d, %Y"):
+        try:
+            iso = datetime.strptime(cleaned, fmt).strftime("%Y-%m-%d")
+            return PHILIPPINE_HOLIDAYS.get(iso)
+        except ValueError:
+            continue
+    return None
 
 
 def _log_booking_decision(conn, booking_id, status, actor_id=None):
@@ -152,6 +207,12 @@ def create_booking():
     
     if not venue_name or not date_val or not purpose:
         return jsonify({"error": "Missing required booking fields"}), 400
+
+    holiday = _get_holiday_for_date(date_val)
+    if holiday:
+        return jsonify({
+            "error": f"You cannot book on a holiday ({holiday['name']}). Please select another date."
+        }), 400
 
     conn = get_db_connection()
     try:
@@ -317,46 +378,7 @@ def email_action():
 
 @bookings_bp.route('/api/holidays', methods=['GET'])
 def get_holidays():
-    holidays = {
-        # 2026 Official Philippine Holidays
-        "2026-01-01": {"name": "New Year's Day", "type": "Regular Holiday"},
-        "2026-02-17": {"name": "Chinese New Year", "type": "Special Non-Working Holiday"},
-        "2026-02-25": {"name": "EDSA People Power Revolution Anniversary", "type": "Special Non-Working Holiday"},
-        "2026-04-02": {"name": "Maundy Thursday", "type": "Regular Holiday"},
-        "2026-04-03": {"name": "Good Friday", "type": "Regular Holiday"},
-        "2026-04-04": {"name": "Black Saturday", "type": "Special Non-Working Holiday"},
-        "2026-04-09": {"name": "Araw ng Kagitingan (Day of Valor)", "type": "Regular Holiday"},
-        "2026-05-01": {"name": "Labor Day", "type": "Regular Holiday"},
-        "2026-06-12": {"name": "Independence Day", "type": "Regular Holiday"},
-        "2026-08-21": {"name": "Ninoy Aquino Day", "type": "Special Non-Working Holiday"},
-        "2026-08-31": {"name": "National Heroes Day", "type": "Regular Holiday"},
-        "2026-11-01": {"name": "All Saints' Day", "type": "Special Non-Working Holiday"},
-        "2026-11-30": {"name": "Bonifacio Day", "type": "Regular Holiday"},
-        "2026-12-08": {"name": "Feast of the Immaculate Conception", "type": "Special Non-Working Holiday"},
-        "2026-12-25": {"name": "Christmas Day", "type": "Regular Holiday"},
-        "2026-12-30": {"name": "Rizal Day", "type": "Regular Holiday"},
-        "2026-12-31": {"name": "Last Day of the Year", "type": "Special Non-Working Holiday"},
-
-        # 2027 Official Philippine Holidays
-        "2027-01-01": {"name": "New Year's Day", "type": "Regular Holiday"},
-        "2027-02-06": {"name": "Chinese New Year", "type": "Special Non-Working Holiday"},
-        "2027-02-25": {"name": "EDSA People Power Revolution Anniversary", "type": "Special Non-Working Holiday"},
-        "2027-03-25": {"name": "Maundy Thursday", "type": "Regular Holiday"},
-        "2027-03-26": {"name": "Good Friday", "type": "Regular Holiday"},
-        "2027-03-27": {"name": "Black Saturday", "type": "Special Non-Working Holiday"},
-        "2027-04-09": {"name": "Araw ng Kagitingan (Day of Valor)", "type": "Regular Holiday"},
-        "2027-05-01": {"name": "Labor Day", "type": "Regular Holiday"},
-        "2027-06-12": {"name": "Independence Day", "type": "Regular Holiday"},
-        "2027-08-21": {"name": "Ninoy Aquino Day", "type": "Special Non-Working Holiday"},
-        "2027-08-30": {"name": "National Heroes Day", "type": "Regular Holiday"},
-        "2027-11-01": {"name": "All Saints' Day", "type": "Special Non-Working Holiday"},
-        "2027-11-30": {"name": "Bonifacio Day", "type": "Regular Holiday"},
-        "2027-12-08": {"name": "Feast of the Immaculate Conception", "type": "Special Non-Working Holiday"},
-        "2027-12-25": {"name": "Christmas Day", "type": "Regular Holiday"},
-        "2027-12-30": {"name": "Rizal Day", "type": "Regular Holiday"},
-        "2027-12-31": {"name": "Last Day of the Year", "type": "Special Non-Working Holiday"}
-    }
-    return jsonify(holidays), 200
+    return jsonify(PHILIPPINE_HOLIDAYS), 200
 
 
 # ── Admin Venue & Equipment Management ────────────────────────
