@@ -39,22 +39,44 @@ async function loadEvents() {
     ]);
     if (res.ok) {
       cachedEvents = await res.json();
-      renderUpcoming(cachedEvents.filter(e => !e.is_past));
+      populateEventOrgFilter(cachedEvents.filter(e => !e.is_past));
+      filterUpcomingEvents();
       renderCalendar(cachedEvents);
       setupCalendarNavigation();
       return;
     }
   } catch (err) {
-    console.warn('Backend fetch failed, falling back to AppState:', err);
-  }
-
-  if (window.AppState) {
-    cachedEvents = AppState.getEvents();
-    renderUpcoming(cachedEvents.filter(e => !e.is_past));
-    renderCalendar(cachedEvents);
-    setupCalendarNavigation();
+    console.warn('Backend fetch failed:', err);
   }
 }
+
+function populateEventOrgFilter(upcomingList) {
+  const select = document.getElementById('filter-event-org');
+  if (!select) return;
+  const prevVal = select.value;
+  const orgs = [...new Set((upcomingList || []).map(e => e.club).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  select.innerHTML =
+    `<option value="">All Organizations</option>` +
+    orgs.map(o => `<option value="${o}">${o}</option>`).join('');
+  if (orgs.includes(prevVal)) select.value = prevVal;
+}
+
+window.filterUpcomingEvents = function() {
+  const q = (document.getElementById('search-events')?.value || '').trim().toLowerCase();
+  const org = (document.getElementById('filter-event-org')?.value || '').trim();
+  const upcoming = cachedEvents.filter(e => !e.is_past);
+  const filtered = upcoming.filter(e => {
+    const matchesOrg = !org || (e.club || '') === org;
+    const matchesQ = !q ||
+      (e.name || '').toLowerCase().includes(q) ||
+      (e.club || '').toLowerCase().includes(q) ||
+      (e.club_acronym || '').toLowerCase().includes(q) ||
+      (e.venue || '').toLowerCase().includes(q) ||
+      (e.date || '').toLowerCase().includes(q);
+    return matchesOrg && matchesQ;
+  });
+  renderUpcoming(filtered);
+};
 
 /* ── Render Upcoming Events ─────────────────────────────────── */
 function renderUpcoming(data) {
@@ -408,9 +430,6 @@ window.emailQRPass = function() {
   if (window.AppState) AppState.showToast('Email Dispatched', `Digital pass sent to ${user.email}. Check your inbox!`);
 };
 
-window.exportEventCSV = function(eventName, attendedCount, eventDate) {
-  window.location.href = `http://localhost:5000/api/events/1/attendance/csv`;
-};
 
 /* ── Setup Form Handlers ─────────────────────────────────────── */
 function setupEventsForm() {
@@ -513,7 +532,7 @@ function renderPastEventsTable(data) {
   const user = window.Auth ? Auth.getCurrentUser() : null;
   const role = (user?.role || '').toLowerCase();
   const canViewStats = role === 'admin' || role === 'officer';
-  const colSpan = canViewStats ? 6 : 3;
+  const colSpan = canViewStats ? 5 : 3;
 
   if (!data || data.length === 0) {
     tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center;color:var(--color-text-muted);">No past events recorded.</td></tr>`;
@@ -528,12 +547,7 @@ function renderPastEventsTable(data) {
         <td>${e.date}</td>
         ${canViewStats ? `
         <td>${e.capacity}</td>
-        <td>${e.attended}</td>
-        <td>
-          <button type="button" class="btn btn-sm btn-secondary" onclick="exportEventCSV('${e.name}', ${e.attended}, '${e.date}')">
-            <i class="bi bi-download"></i> CSV
-          </button>
-        </td>` : ''}
+        <td>${e.attended}</td>` : ''}
       </tr>
     `;
   }).join('');

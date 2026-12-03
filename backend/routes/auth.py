@@ -99,3 +99,35 @@ def me():
     finally:
         conn.close()
     return jsonify({"user": user_data}), 200
+
+
+@auth_bp.route('/api/change-password', methods=['POST'])
+def change_password():
+    """Allows the logged-in user to change their password after verifying the current one."""
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Please log in first."}), 401
+
+    data = request.get_json() or {}
+    current_pw = data.get('current_password') or ''
+    new_pw = data.get('new_password') or ''
+
+    if not current_pw or not new_pw:
+        return jsonify({"error": "Current password and new password are required."}), 400
+    if len(new_pw) < 6:
+        return jsonify({"error": "New password must be at least 6 characters."}), 400
+
+    conn = get_db_connection()
+    try:
+        row = conn.execute('SELECT password FROM users WHERE id = ?', (user['id'],)).fetchone()
+        if not row or not check_password_hash(row['password'], current_pw):
+            return jsonify({"error": "Current password is incorrect."}), 400
+
+        conn.execute(
+            'UPDATE users SET password = ? WHERE id = ?',
+            (generate_password_hash(new_pw), user['id'])
+        )
+        conn.commit()
+        return jsonify({"status": "success", "message": "Password updated successfully!"}), 200
+    finally:
+        conn.close()

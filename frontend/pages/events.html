@@ -125,6 +125,9 @@
       <a href="booking.html" class="nav-item"><i class="bi bi-calendar-check"></i> Facility Booking</a>
       <a href="events.html" class="nav-item active"><i class="bi bi-ticket-perforated"></i> Events</a>
       <a href="scanner.html" class="nav-item"><i class="bi bi-qr-code-scan"></i> QR Scanner</a>
+      <a href="profile.html" class="nav-item">
+        <i class="bi bi-person-circle"></i> Profile
+      </a>
     </nav>
   </aside>
 
@@ -194,13 +197,10 @@
         <div style="display:flex;gap:var(--space-3);margin-bottom:var(--space-5);align-items:center;flex-wrap:wrap;">
           <div class="input-group" style="flex:1;min-width:200px;">
             <span class="input-icon"><i class="bi bi-search"></i></span>
-            <input class="form-control" type="text" placeholder="Search events…" />
+            <input id="search-events" class="form-control" type="text" placeholder="Search events, venues, or organizations..." oninput="filterUpcomingEvents()" />
           </div>
-          <select class="form-control" style="width:160px;">
-            <option>All Clubs</option>
-            <option>CSSG</option>
-            <option>IEEE</option>
-            <option>Red Cross Youth</option>
+          <select id="filter-event-org" class="form-control" style="width:220px;" onchange="filterUpcomingEvents()">
+            <option value="">All Organizations</option>
           </select>
         </div>
 
@@ -239,7 +239,7 @@
           <table>
             <thead>
               <tr>
-                <th>Event</th><th>Organization</th><th>Date</th><th data-roles="admin,officer">Capacity</th><th data-roles="admin,officer">Attended</th><th data-roles="admin,officer">Export</th>
+                <th>Event</th><th>Organization</th><th>Date</th><th data-roles="admin,officer">Capacity</th><th data-roles="admin,officer">Attended</th>
               </tr>
             </thead>
             <tbody id="past-events-body">
