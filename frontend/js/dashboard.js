@@ -263,7 +263,7 @@ const Dashboard = (() => {
 
   async function refresh() {
     const res = await fetch(`${API}/api/dashboard`, { headers: authHeaders() });
-    if (res.status === 401) { try { localStorage.removeItem('token'); } catch (e) {} window.location.href = 'pages/login.html'; return; }
+    if (res.status === 401) { try { localStorage.removeItem('token'); } catch (e) {} window.location.href = 'frontend/pages/login.html'; return; }
     if (!res.ok) throw new Error('dashboard request failed');
     data = await res.json();
 
@@ -285,7 +285,7 @@ const Dashboard = (() => {
   }
 
   async function init() {
-    if (!token()) { window.location.href = 'pages/login.html'; return; }
+    if (!token()) { window.location.href = 'frontend/pages/login.html'; return; }
 
     // one delegated listener for every button the dashboard draws
     document.addEventListener('click', e => {
