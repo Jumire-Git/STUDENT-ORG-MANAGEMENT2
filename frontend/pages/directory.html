@@ -25,7 +25,7 @@
       </div>
     </div>
     <nav class="sidebar-nav">
-      <a href="../index.html" class="nav-item"><i class="bi bi-grid-1x2"></i> Dashboard</a>
+      <a href="../../index.html" class="nav-item"><i class="bi bi-grid-1x2"></i> Dashboard</a>
       <a href="directory.html" class="nav-item active"><i class="bi bi-people"></i> Directory</a>
       <a href="booking.html" class="nav-item"><i class="bi bi-calendar-check"></i> Facility Booking</a>
       <a href="events.html" class="nav-item"><i class="bi bi-ticket-perforated"></i> Events</a>
@@ -42,7 +42,7 @@
       <div class="topbar-left">
         <button type="button" class="icon-btn sidebar-toggle-btn" id="btn-sidebar-toggle" title="Toggle sidebar" aria-label="Toggle sidebar"><i class="bi bi-list"></i></button>
         <div class="breadcrumb">
-          <a href="../index.html">Home</a>
+          <a href="../../index.html">Home</a>
           <i class="bi bi-chevron-right"></i>
           <span>Directory</span>
         </div>
@@ -82,6 +82,25 @@
             <option value="Academic">Academic</option>
             <option value="Non-Academic">Non-Academic</option>
           </select>
+        </div>
+        <div id="college-filter-bar" style="display:none;margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--color-border-soft);align-items:center;gap:14px;flex-wrap:wrap;">
+          <span style="font-size:12px;font-weight:600;color:var(--color-text-secondary);">Colleges:</span>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;color:var(--color-text-primary);">
+            <input type="checkbox" class="college-checkbox" value="College of Computer Studies" onchange="filterClubs()" /> College of Computer Studies
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;color:var(--color-text-primary);">
+            <input type="checkbox" class="college-checkbox" value="College of Engineering" onchange="filterClubs()" /> College of Engineering
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;color:var(--color-text-primary);">
+            <input type="checkbox" class="college-checkbox" value="College of Accountancy" onchange="filterClubs()" /> College of Accountancy
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;color:var(--color-text-primary);">
+            <input type="checkbox" class="college-checkbox" value="College of Business" onchange="filterClubs()" /> College of Business
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;color:var(--color-text-primary);">
+            <input type="checkbox" class="college-checkbox" value="College of Education" onchange="filterClubs()" /> College of Education
+          </label>
+          <button type="button" class="btn btn-sm btn-secondary" onclick="clearCollegeFilters()" style="margin-left:auto;">Clear</button>
         </div>
       </div>
 

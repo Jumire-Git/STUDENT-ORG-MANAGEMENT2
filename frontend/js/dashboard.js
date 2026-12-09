@@ -171,7 +171,7 @@ const Dashboard = (() => {
     const c = d.my_club, val = byId('m-club-value'), delta = byId('m-club-delta'), iconBox = byId('m-club-icon');
     if (c.state === 'none') {
       val.textContent = 'No organization yet';
-      delta.innerHTML = '<a href="pages/directory.html" style="color:var(--color-accent);font-weight:500;">Join an organization →</a>';
+      delta.innerHTML = '<a href="frontend/pages/directory.html" style="color:var(--color-accent);font-weight:500;">Join an organization →</a>';
     } else {
       val.textContent = c.acronym || c.name;
       if (iconBox && c.logo && (c.logo.includes('.') || c.logo.startsWith('data:'))) {

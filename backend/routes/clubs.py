@@ -123,6 +123,7 @@ def get_clubs():
 
         clubs = conn.execute(f'''
             SELECT c.id, c.name, c.acronym, c.description, c.contact_email, c.status, c.category, c.logo,
+                   COALESCE(c.college, '') AS college,
                    {president_subquery} AS president_name,
                    (SELECT COUNT(*) FROM club_members cm WHERE cm.club_id = c.id AND cm.status = 'Approved') AS members_count,
                    (SELECT COUNT(*) FROM events e WHERE e.club_id = c.id) AS events_count
@@ -136,7 +137,8 @@ def get_clubs():
                 "acronym": c["acronym"] or c["name"][:4].upper(),
                 "description": c["description"],
                 "email": c["contact_email"],
-                "category": c["category"] or "Technical",
+                "category": c["category"] or "Academic",
+                "college": c["college"] or "",
                 "president": c["president_name"],
                 "president_name": c["president_name"],
                 "logo": c["logo"] or "CS",

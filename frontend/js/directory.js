@@ -189,17 +189,34 @@ function renderTable(data) {
 }
 
 /* ── Filter Logic ────────────────────────────────────────────── */
+function clearCollegeFilters() {
+  document.querySelectorAll('.college-checkbox').forEach(cb => { cb.checked = false; });
+  filterClubs();
+}
+window.clearCollegeFilters = clearCollegeFilters;
+
 function filterClubs() {
   const q   = (document.getElementById('search-clubs')?.value || '').toLowerCase();
   const cat = (document.getElementById('filter-type')?.value || '');
-  
+
+  // Show college checkboxes only when Academic is selected
+  const collegeBar = document.getElementById('college-filter-bar');
+  const isAcademicSelected = cat.toLowerCase() === 'academic';
+  if (collegeBar) {
+    collegeBar.style.display = isAcademicSelected ? 'flex' : 'none';
+  }
+  const selectedColleges = isAcademicSelected
+    ? Array.from(document.querySelectorAll('.college-checkbox:checked')).map(cb => cb.value.toLowerCase())
+    : [];
+
   const filtered = globalClubs.filter(c => {
     const pres = (c.president || c.president_name || '').toLowerCase();
     const name = (c.name || '').toLowerCase();
     const desc = (c.description || '').toLowerCase();
     const matchesQuery = !q || name.includes(q) || desc.includes(q) || pres.includes(q);
     const matchesCat = !cat || cat === 'All' || cat === 'All Categories' || (c.category && c.category.toLowerCase() === cat.toLowerCase());
-    return matchesQuery && matchesCat;
+    const matchesCollege = selectedColleges.length === 0 || (c.college && selectedColleges.includes(c.college.toLowerCase()));
+    return matchesQuery && matchesCat && matchesCollege;
   });
   
   renderGrid(filtered);

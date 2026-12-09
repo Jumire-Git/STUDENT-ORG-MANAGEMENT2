@@ -1002,7 +1002,7 @@
           alertBox.style.display = 'flex';
           setTimeout(() => {
             const isInsidePages = window.location.pathname.includes('/pages/');
-            window.location.href = isInsidePages ? '../index.html' : 'index.html';
+            window.location.href = isInsidePages ? '../../index.html' : '../index.html';
           }, 400);
         } else {
           submitBtn.disabled = false;

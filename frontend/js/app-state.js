@@ -39,8 +39,8 @@
 
   function pageUrl(subpage) {
     const inPages = window.location.pathname.includes('/pages/');
-    if (subpage === 'index.html') return inPages ? '../index.html' : 'index.html';
-    return inPages ? subpage : `pages/${subpage}`;
+    if (subpage === 'index.html') return inPages ? '../../index.html' : 'index.html';
+    return inPages ? subpage : `frontend/pages/${subpage}`;
   }
 
   let dbReadNotifIds = new Set();

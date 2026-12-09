@@ -31,7 +31,7 @@ const Auth = {
     
     // Handle redirect depending on whether we are in root or /pages/
     const isInsidePages = window.location.pathname.includes('/pages/');
-    window.location.href = isInsidePages ? 'login.html' : 'pages/login.html';
+    window.location.href = isInsidePages ? 'login.html' : 'frontend/pages/login.html';
   },
 
   getCurrentUser() {
@@ -115,7 +115,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   } else {
     // Not logged in, redirect to login page safely
     const isInsidePages = window.location.pathname.includes('/pages/');
-    window.location.href = isInsidePages ? 'login.html' : 'pages/login.html';
+    window.location.href = isInsidePages ? 'login.html' : 'frontend/pages/login.html';
   }
 });
 
